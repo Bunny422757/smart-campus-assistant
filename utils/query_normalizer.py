@@ -74,6 +74,16 @@ def scope_chunks_to_subject(subject_name, docs):
     for doc in docs:
         content_lower = doc.page_content.lower()
 
+        # Vectorized unit chunks usually contain only the unit text; their
+        # subject is retained in Chroma metadata instead of repeated inside
+        # every chunk. Prefer that authoritative value before inspecting text.
+        metadata_subject = str(
+            doc.metadata.get("subject_name", doc.metadata.get("subject", ""))
+        ).casefold().strip()
+        if metadata_subject == subject_lower:
+            scoped.append(doc)
+            continue
+
         if subject_lower in content_lower:
             scoped.append(doc)
             continue

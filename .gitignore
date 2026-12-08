@@ -15,10 +15,31 @@ sca/
 vector_db_dir/
 chroma/
 *.db
+data/_acquisition/.lock
 
 # Environment files
 .env
+.env.*
+!.env.example
 config.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite3-*
+.pytest_cache/
+.ruff_cache/
+.cache/
+node_modules/
+dist/
+.npm-cache/
+conversation_exports/
+
+# Public PDFs are reviewed individually. Existing tracked files are unaffected.
+data/**/*.pdf
+data/_acquisition/
+deploy/corpus/*
+!deploy/corpus/.gitkeep
 
 # IDE
 .vscode/

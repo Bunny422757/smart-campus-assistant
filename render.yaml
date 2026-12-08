@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: smart-campus-assistant
+    runtime: docker
+    plan: standard
+    autoDeployTrigger: off
+    healthCheckPath: /api/ready
+    dockerfilePath: ./Dockerfile

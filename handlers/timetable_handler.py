@@ -70,7 +70,7 @@ def try_timetable_direct_answer(question, docs):
         target_day = params["day"]
         day_doc = None
         for d in docs:
-            if d.metadata.get("day", "").upper() == target_day:
+            if str(d.metadata.get("weekday", d.metadata.get("day", ""))).upper() == target_day:
                 day_doc = d
                 break
         if not day_doc:
@@ -147,8 +147,9 @@ def try_timetable_direct_answer(question, docs):
     if intent == "metadata":
         meta_doc = None
         for d in docs:
-            if d.metadata.get("doc_type") == "timetable_metadata" and \
-               d.metadata.get("metadata_section") == "header":
+            if ((d.metadata.get("doc_type") == "timetable_metadata" and
+                 d.metadata.get("metadata_section") == "header") or
+                d.metadata.get("doc_type") == "timetable_header"):
                 meta_doc = d
                 break
         if not meta_doc:

@@ -27,7 +27,11 @@ def classify_syllabus_intent(question):
         r'unit\s+(\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight)',
         q, re.IGNORECASE
     )
-    if unit_num_match and re.search(r'topic|about|content|syllabus|cover', q):
+    # A request such as "Unit 1 of Data Structures" unambiguously asks for
+    # that unit's content even when it does not repeat words like "topics" or
+    # "syllabus".  Treat it as a structured request so we can answer from the
+    # retrieved PDF text without depending on the remote LLM.
+    if unit_num_match:
         return ("unit_topics", {"unit_ref": unit_num_match.group(1)})
 
     if re.search(r'course\s*code|subject\s*code', q):
@@ -51,7 +55,7 @@ def classify_syllabus_intent(question):
     return (None, {})
 
 
-def try_syllabus_direct_answer(question, docs):
+def try_syllabus_direct_answer(question, docs, *, metadata_schema_version=1):
     """Attempt to answer structured syllabus queries directly from
     retrieved chunks without calling the LLM.
 
@@ -112,6 +116,19 @@ def try_syllabus_direct_answer(question, docs):
 
     # ── Course code ──
     if intent == "course_code":
+        if metadata_schema_version == 2:
+            codes = {
+                doc.metadata.get("course_code")
+                for doc in scoped
+                if isinstance(doc.metadata.get("course_code"), str)
+                and doc.metadata.get("course_code", "").strip()
+            }
+            if len(codes) == 1:
+                return f"Course Code for **{subject_title}**: **{next(iter(codes))}**"
+            # V2 requires a validated code identity; do not fall through to
+            # generation, where display text could be mistaken for metadata.
+            return ("I couldn't verify one course code from the retrieved syllabus metadata. "
+                    "Please clarify the course or consult the syllabus source.")
         match = COURSE_CODE.search(merged)
         if match:
             return f"Course Code for **{subject_title}**: **{match.group(1)}**"

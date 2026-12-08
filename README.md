@@ -1,245 +1,55 @@
 # Smart Campus Assistant
 
-## Overview
+**Public demo:** Pending approval and deployment verification.
 
-Smart Campus Assistant is an AI-powered academic query system designed to help students quickly access important campus-related information such as syllabus details, academic regulations, class timetables, notices, and placement information.
+Smart Campus Assistant is an independent student project for exploring GRIET campus documents. It provides extractive answers with page-level citations and does not represent an official GRIET service.
 
-The system uses Retrieval-Augmented Generation (RAG) with Llama 3.1, LangChain, and ChromaDB to retrieve accurate information from institutional documents and provide precise, context-aware responses through a user-friendly chat interface.
+![Smart Campus Assistant desktop welcome screen](images/campus_welcome.png)
 
-This project reduces manual searching through PDFs and improves student access to academic resources using intelligent document retrieval and semantic search.
+[Narrow-screen preview](images/campus_mobile.png)
 
----
+## What it does
 
-## Features
+- Search GR22 syllabi and academic regulations by programme, semester, course code, and cohort.
+- Look up documented historical placement results, ask follow-up questions, and compare available records.
+- Inspect a cited excerpt and open the original PDF at its cited page.
+- Use the assistant on desktop or mobile in either theme. Conversations are stored in the current browser.
 
-- AI-powered academic query answering
-- Syllabus retrieval by subject, unit, textbooks, references, and topics
-- Timetable retrieval by day, faculty, and subject
-- Academic regulations and code of conduct query handling
-- Support for notices and placement-related documents
-- Confidence-based subject detection for syllabus queries
-- Query intent classification for syllabus routing
-- Dynamic routing for different document categories
-- Semantic PDF parsing and structured chunking
-- Vector database retrieval using ChromaDB
-- Streamlit-based interactive chat interface
-- FastAPI backend support
-- Chat export to PDF
+## Architecture
 
----
+FastAPI serves React and Vite plus the same-origin API. SQLite stores the document inventory and MiniLM vectors. Retrieval applies metadata filters, fuses MiniLM and BM25 ranks with exact structured matching, and includes adjacent sections when needed. A local cross-encoder is optional. The assistant extracts answers from source material and calculates totals from verified values. The default path requires no hosted LLM.
 
-## Tech Stack
+The separate acquisition CLI can discover and stage official sources. A corpus operator reviews approval, source provenance, file hashes, and document scope before indexing. Public deployment uses its own hash-verified PDF bundle and index.
 
-### Programming Language
+## Verified evaluation
 
-- Python
+On the active local corpus, the 30-case retrieval audit measured 100% page-and-section Recall@5, up from 74%. The eight-case final holdout found the expected unit at rank one for all eight cases. The historical benchmark passed 125 of 133 cases, with seven expectations depending on withdrawn documents and one expecting abstention for a question supported by the expanded corpus.
 
-### Frontend
+## Run locally
 
-- Streamlit
+Use Python 3.11 or 3.12 and Node.js 22.12 or later. Populate the local `data/` directory with your authorized campus files.
 
-### Backend
-
-- FastAPI
-- Uvicorn
-- Pydantic
-
-### AI / LLM Stack
-
-- LangChain
-- Llama 3.1
-- Groq API
-
-### Vector Database
-
-- ChromaDB
-- HuggingFace Embeddings
-- sentence-transformers/all-MiniLM-L6-v2
-
-### Document Processing
-
-- PyPDF2
-- pdfplumber
-- pytesseract (OCR)
-- FPDF
-
-### NLP & Processing
-
-- NLTK
-- Regular Expressions
-- Semantic Chunking
-
----
-
-## Project Architecture
-
-User Query
-↓
-Query Classification (Syllabus / Timetable / Regulations / Notices / Placements)
-↓
-Dynamic Router Chain
-↓
-Document Retrieval from ChromaDB
-↓
-Relevant Context Extraction
-↓
-Llama 3.1 via Groq API
-↓
-Final Answer Generation
-↓
-Streamlit UI / FastAPI Response
-
----
-
-## Folder Structure
-
-```text
-smart-campus-assistant/
-│
-├── data/
-│   ├── syllabus/
-│   ├── regulations/
-│   ├── timetables/
-│   ├── notices/
-│   └── placements/
-│
-├── handlers/
-│   ├── syllabus_handler.py
-│   ├── timetable_handler.py
-│   └── regulation_handler.py
-│
-├── prompts/
-│   ├── syllabus_prompt.py
-│   ├── timetable_prompt.py
-│   └── regulation_prompt.py
-│
-├── utils/
-│   ├── query_normalizer.py
-│   └── regex_patterns.py
-│
-├── main.py
-├── router.py
-├── vectorize_documents.py
-├── requirements.txt
-└── README.md
+```sh
+python -m venv .venv
+# Activate .venv for your shell before continuing.
+python -m pip install -r requirements.txt
+python -c "from huggingface_hub import snapshot_download; from backend.campus.index import MODEL, REVISION; snapshot_download(MODEL, revision=REVISION, allow_patterns=['*.json','*.txt','model.safetensors'])"
+npm ci --prefix frontend
 ```
 
----
+Copy `.env.example` to `.env` for loopback development. Run these commands from the repository root.
 
-## Installation
-
-### Clone the Repository
-
-```bash
-git clone <your-repository-link>
-cd smart-campus-assistant
+```sh
+python build_campus_index.py
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### Create Virtual Environment
+In a second terminal run `npm run dev --prefix frontend` and open [the local app](http://127.0.0.1:5173).
 
-```bash
-conda create -n sca python=3.10
-conda activate sca
-```
+## Deploy
 
-### Install Dependencies
+See the [production runbook](docs/production-deployment.md) for Docker, an approved public corpus, readiness checks, hosting costs, and the gated GitHub Actions workflow.
 
-```bash
-pip install -r requirements.txt
-```
+## Known limitations
 
----
-
-## Environment Setup
-
-Create a `.env` file in the project root:
-
-```env
-GROQ_API_KEY=your_api_key_here
-```
-
-Make sure `.env` is included in `.gitignore`.
-
----
-
-## Run Vector Database Creation
-
-Before starting the application:
-
-```bash
-python vectorize_documents.py
-```
-
-This will:
-
-- Process PDFs and text files
-- Create semantic chunks
-- Generate embeddings
-- Store vectors in ChromaDB
-
----
-
-## Run the Application
-
-### Streamlit UI
-
-```bash
-streamlit run main.py
-```
-
-### FastAPI Backend
-
-```bash
-uvicorn main:app --reload
-```
-
----
-
-## Example Queries
-
-### Syllabus
-
-- course code of DBMS
-- unit 3 of Machine Learning
-- textbooks for DBMS
-- units of autometa and compiler design
-
-### Timetable
-
-- subjects on Monday
-- faculty names
-- which subjects are scheduled on Thursday
-- subjects and there course codes
-
-### Regulations
-
-- attendance rules
-- how many rules
-- list out the rules that need to be followed by the students in the campus
-- code of conduct
-
----
-
-## Future Improvements
-
-- Role-based access for students and faculty
-- Voice-based query interaction
-- Multi-language support
-- Department-specific personalization
-- Mobile app integration
-- Notice automation and placement alert system
-- Admin dashboard for document management
-
----
-
-## Author
-
-Akkinapalli Sai Pranav
-B.Tech – Information Technology
-Gokaraju Rangaraju Institute of Engineering and Technology (GRIET)
-
----
-
-## License
-
-This project is developed for academic and educational purposes.
+Current knowledge covers GR22 and available historical placements. Coverage of individual institutions, programme versions, and company criteria depends on the indexed sources. When a curriculum table cannot be reconciled or a needed source is unavailable, the assistant gives a partial answer or abstains. Answers and local evaluations reflect the files present in the selected index.

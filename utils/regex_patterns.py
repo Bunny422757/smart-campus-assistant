@@ -2,6 +2,7 @@
 # Extracted from DynamicRouterChain class attributes for cross-module reuse.
 
 import re
+from backend.metadata_contract import SUBJECT_ALIASES
 
 # ──────────────────────────────────────────────
 # Timetable patterns
@@ -27,47 +28,6 @@ CO_HEADER = re.compile(r'Course\s+Outcomes?\s*:?', re.IGNORECASE)
 # ──────────────────────────────────────────────
 # Subject alias dictionary
 # ──────────────────────────────────────────────
-
-SUBJECT_ALIASES = {
-    "dbms": "database management systems",
-    "p&s": "probability and statistics",
-    "prob": "probability and statistics",
-    "ps": "probability and statistics",
-    "dld": "digital logic design",
-    "dsd": "digital system design",
-    "os": "operating systems",
-    "cn": "computer networks",
-    "se": "software engineering",
-    "coa": "computer organization and architecture",
-    "oops": "object oriented programming",
-    "oop": "object oriented programming",
-    "daa": "design and analysis of algorithms",
-    "ds": "data structures",
-    "ml": "machine learning",
-    "ai": "artificial intelligence",
-    "fsd": "full stack development",
-    "cd": "compiler design",
-    "cc": "cloud computing",
-    "wt": "web technologies",
-    "es": "embedded systems",
-    "sp": "system programming",
-    "mp": "microprocessors",
-    "flat": "formal languages and automata theory",
-    "toc": "theory of computation",
-    "dwm": "data warehousing and mining",
-    "mefa": "managerial economics and financial analysis",
-    "de": "differential equations",
-    "la": "linear algebra",
-    "dm": "discrete mathematics",
-    "aca": "advanced computer architecture",
-    "stqa": "software testing and quality assurance",
-    "big data": "big data analytics",
-    "iot": "internet of things",
-    "nlp": "natural language processing",
-    "ir": "information retrieval",
-    "is": "information security",
-    "cns": "cryptography and network security",
-}
 
 # ──────────────────────────────────────────────
 # Roman numeral map (for unit number conversion)

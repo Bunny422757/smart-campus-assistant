@@ -2,20 +2,108 @@
 # Processes institutional PDFs and TXT files (regulations, timetable, code of conduct, etc.)
 # and stores them in a ChromaDB vector database for RAG retrieval.
 #
-# Usage:  python vectorize_documents.py
+# Usage:  python vectorize_documents.py --staging-target C:\SCA-Staging\generation-id
 #
 # Place all PDF and/or TXT files in the ./data/ directory (including subfolders) before running.
 
+import argparse
 import os
 import re
-import shutil
 import traceback
+from backend.acquisition import managed_path
 from PyPDF2 import PdfReader
 import pdfplumber
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_chroma import Chroma
-from langchain_core.documents import Document
+from backend.ingestion_metadata import make_document
+from backend.metadata_contract import normalize_source_path
+from backend.metadata_versions import validate_document_set
+from backend.index_builder import (
+    build_staging_index,
+    create_staging_generation,
+    SourceOutcomeTracker,
+    snapshot_source_files,
+    validate_staging_target,
+)
+from backend.timetable_metadata import parse_timetable_header
+
+EMBEDDING_MODEL_IDENTIFIER = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+COLLECTION_NAME = "campus_documents_v3"
+
+
+class _PreparationOutcomeTracker:
+    """Collect parser outcomes in memory; it performs no filesystem writes."""
+    def __init__(self, source_hashes):
+        self.manifest = {"sources": [{"path": path} for path in source_hashes]}
+        self.events = {}
+
+    def start_processing(self):
+        pass
+
+    def set_hashes(self, hashes):
+        if set(hashes) != {row["path"] for row in self.manifest["sources"]}:
+            raise ValueError("Source inventory changed during preparation.")
+
+    def record(self, source_path, **outcome):
+        self.events[normalize_source_path(source_path)] = dict(outcome)
+
+    def verify_unchanged_sources(self, source_root, expected_hashes):
+        from backend.index_builder import snapshot_source_files
+        if dict(expected_hashes) != snapshot_source_files(source_root):
+            raise ValueError("Source inventory changed during document preparation.")
+
+    def finish_processing(self, chunk_count):
+        self.prepared_chunk_count = chunk_count
+
+
+def _create_v2_generation_after_preparation(*, staging_target, source_root, documents,
+                                             source_hashes, preparation_tracker,
+                                             chunking_config):
+    """Validate the complete in-memory record set before any generation write."""
+    validate_document_set(documents, 2)
+    preparation_tracker.verify_unchanged_sources(source_root, source_hashes)
+    generation_path = create_staging_generation(
+        staging_target=staging_target, source_root=source_root,
+        collection_name=COLLECTION_NAME, embedding_model=EMBEDDING_MODEL_IDENTIFIER,
+        model_revision=EMBEDDING_MODEL_REVISION, chunking=chunking_config,
+        metadata_schema_version=2, documents=documents,
+    )
+    tracker = SourceOutcomeTracker(generation_path)
+    tracker.start_processing()
+    tracker.set_hashes(source_hashes)
+    chunks_by_source = {}
+    for document in documents:
+        source = document.metadata["source_path"]
+        chunks_by_source[source] = chunks_by_source.get(source, 0) + 1
+    for source in tracker.manifest["sources"]:
+        path = source["path"]
+        event = preparation_tracker.events.get(path, {})
+        indexed = chunks_by_source.get(path, 0)
+        before = event.get("chunks_before_filter")
+        before = max(indexed, before if isinstance(before, int) and before >= 0 else indexed)
+        unsupported = os.path.splitext(path)[1].lower() not in {".pdf", ".txt"}
+        if unsupported:
+            code = "unsupported_type"
+        elif indexed:
+            code = "processed"
+        else:
+            event_code = event.get("outcome_code")
+            code = event_code if event_code and event_code != "processed" else "no_chunks_after_filter"
+        status = "processed" if indexed else "skipped"
+        tracker.record(
+            path, classification=event.get("classification"), status=status,
+            outcome_code=code, chunks_before_filter=before,
+            chunks_filtered=before-indexed, chunks_indexed=indexed,
+        )
+    tracker.verify_unchanged_sources(source_root, source_hashes)
+    tracker.finish_processing(len(documents))
+    return generation_path, tracker
+
+
+def _require_v2_cli_schema(selected_version):
+    if selected_version != "2":
+        raise RuntimeError("Select --metadata-schema-version 2 explicitly; this CLI's v2 records cannot be persisted as schema v1.")
+    return 2
 
 # Patterns that indicate corrupted/binary content in extracted text
 BINARY_NOISE_PATTERNS = [
@@ -281,12 +369,7 @@ def _extract_header_metadata(page=None, source_filename="Unknown", raw_header_te
         ll = line.lower()
         if "semester" in ll or "b.tech" in ll or "section" in ll:
             parsed["semester_info"] = line.strip()
-            sem_match = re.search(r'(\w+)\s+semester', ll)
-            if sem_match:
-                parsed["semester"] = sem_match.group(0).title()
-            sec_match = re.search(r'-\s*(\w)\s*section', ll)
-            if sec_match:
-                parsed["section"] = sec_match.group(1).upper()
+            parsed.update(parse_timetable_header(line))
             year_match = re.search(r'(I{1,4}V?)\s+B\.?Tech', line, re.IGNORECASE)
             if year_match:
                 parsed["year"] = year_match.group(1) + " B.Tech"
@@ -323,7 +406,7 @@ def _extract_header_metadata(page=None, source_filename="Unknown", raw_header_te
         for key, value in parsed.items():
             content_lines.append(f"  - {key}: {value}")
 
-    doc = Document(
+    doc = make_document(
         page_content="\n".join(content_lines),
         metadata={
             "source": source_filename,
@@ -369,7 +452,7 @@ def _extract_right_panel(tables, source_filename, header_meta):
     if not officials:
         return None
 
-    doc = Document(
+    doc = make_document(
         page_content="\n".join(content_lines),
         metadata={
             "source": source_filename,
@@ -489,7 +572,7 @@ def _extract_subject_faculty_table(main_table, source_filename, header_meta):
     if not entries:
         return None
 
-    doc = Document(
+    doc = make_document(
         page_content="\n".join(content_lines),
         metadata={
             "source": source_filename,
@@ -566,7 +649,7 @@ def _extract_almanac_table(main_table, source_filename, header_meta):
     if not events:
         return None
 
-    doc = Document(
+    doc = make_document(
         page_content="\n".join(content_lines),
         metadata={
             "source": source_filename,
@@ -685,7 +768,7 @@ def _extract_day_schedule_chunks(main_table, source_filename, total_pages, heade
                 f"\nSubjects on {day_name}: " + ", ".join(unique_subjects)
             )
 
-        doc = Document(
+        doc = make_document(
             page_content="\n".join(lines),
             metadata={
                 "source": source_filename,
@@ -711,7 +794,7 @@ def _extract_full_page_backup(page, page_number, source_filename, header_meta):
     if not text or not text.strip():
         return None
 
-    doc = Document(
+    doc = make_document(
         page_content=(
             f"Full Page Text Backup (Source: {source_filename}, Page {page_number})\n"
             f"This contains every visible text region on page {page_number}.\n\n"
@@ -825,26 +908,13 @@ def extract_syllabus_chunks(full_text, source_filename):
     unit_pattern = re.compile(r'^(UNIT|MODULE)\s*[-|:]?\s*([IVXLC\d]+)', re.IGNORECASE)
     topic_pattern = re.compile(r'^([A-Z][a-zA-Z\s\&\-]{2,30})\s*[:\-]?$')
 
-    # 1. Filename heuristic
-    import os
-    base_name = os.path.basename(source_filename).replace('_', ' ').replace('-', ' ')
-    
-    sem_file_match = sem_pattern.search(base_name)
-    if sem_file_match:
-        inferred_semester = sem_file_match.group(1).title()
-        
-    clean_name = re.sub(r'(?i)\b(syllabus|curriculum|b\.?tech|m\.?tech|course|pdf)\b', '', base_name)
-    clean_name = re.sub(r'((?:I|II|III|IV)\s*Year\s*(?:I|II)\s*Semester|(?:I|II|III|IV|V|VI|VII|VIII)\s*Semester)', '', clean_name, flags=re.IGNORECASE)
-    clean_name = re.sub(r'\s+', ' ', clean_name).strip()
-    if clean_name and len(clean_name) > 3:
-        inferred_subject = clean_name.title()
-
+    # Source filenames are provenance, not evidence of subject/semester identity.
     # 2. First page headings global pre-scan
     if inferred_semester == "Unknown":
         for line in lines[:200]:
             sem_match = sem_pattern.search(line)
             if sem_match:
-                inferred_semester = sem_match.group(1).title()
+                inferred_semester = sem_match.group(1)
                 break
 
     if inferred_subject == "Unknown":
@@ -852,7 +922,7 @@ def extract_syllabus_chunks(full_text, source_filename):
             l = line.strip()
             if l.isupper() and 5 < len(l) < 60:
                 if not re.search(r'(SYLLABUS|ENGINEERING|INSTITUTE|DEPARTMENT|UNIVERSITY|SEMESTER|YEAR|COURSE STRUCTURE|OBJECTIVES|OUTCOMES)', l, re.IGNORECASE):
-                    inferred_subject = l.title()
+                    inferred_subject = l
                     break
                     
     current_semester = inferred_semester
@@ -888,7 +958,7 @@ def extract_syllabus_chunks(full_text, source_filename):
                         if len(temp) + len(part) < 600:
                             temp += " " + part
                         else:
-                            doc = Document(
+                            doc = make_document(
                                 page_content=context_header + f"Keywords: {keywords}\n\n" + temp.strip(),
                                 metadata={
                                     "source": source_filename,
@@ -902,7 +972,7 @@ def extract_syllabus_chunks(full_text, source_filename):
                             chunks.append(doc)
                             temp = part
                     if temp:
-                        doc = Document(
+                        doc = make_document(
                             page_content=context_header + f"Keywords: {keywords}\n\n" + temp.strip(),
                             metadata={
                                 "source": source_filename,
@@ -917,7 +987,7 @@ def extract_syllabus_chunks(full_text, source_filename):
                     current_content.clear()
                     return
 
-                doc = Document(
+                doc = make_document(
                     page_content=context_header + f"Keywords: {keywords}\n\n" + text,
                     metadata={
                         "source": source_filename,
@@ -966,7 +1036,7 @@ def extract_syllabus_chunks(full_text, source_filename):
         unit_match = unit_pattern.search(line_clean)
         if unit_match:
             save_chunk()
-            current_unit = f"{unit_match.group(1).upper()}-{unit_match.group(2).upper()}"
+            current_unit = unit_match.group(0)
             
         # Topic heading split if chunk getting large
         topic_match = topic_pattern.search(line_clean)
@@ -988,10 +1058,10 @@ def extract_regulation_chunks(full_text, source_filename, doc_type):
     lines = full_text.split('\n')
     
     current_section = "General"
-    current_version = "R22" # default
+    current_version = None # Never infer a regulation version without source evidence
     current_content = []
     
-    ver_match = re.search(r'(R\d{2})', full_text)
+    ver_match = re.search(r'(R\d{2})', full_text, re.IGNORECASE)
     if ver_match:
         current_version = ver_match.group(1)
         
@@ -1008,7 +1078,7 @@ def extract_regulation_chunks(full_text, source_filename, doc_type):
             text = "\n".join(current_content).strip()
             if len(text) > 15:
                 context_header = f"Regulation Version: {current_version}\nSection: {current_section}\n\n"
-                doc = Document(
+                doc = make_document(
                     page_content=context_header + text,
                     metadata={
                         "source": source_filename,
@@ -1031,13 +1101,13 @@ def extract_regulation_chunks(full_text, source_filename, doc_type):
             heading_text = match.group(2)
             if is_section_header(heading_text):
                 save_chunk()
-                current_section = heading_text.title()
+                current_section = heading_text
                 current_content.append(line)
                 continue
                 
         if len(line_clean) < 50 and line_clean.isupper() and is_section_header(line_clean):
             save_chunk()
-            current_section = line_clean.title()
+            current_section = line_clean
             
         current_content.append(line)
         
@@ -1144,6 +1214,27 @@ def normalize_subject_name(raw_name: str):
     return fixed
 
 
+def normalize_unit(unit_text):
+    """Normalize all unit format variants to canonical: UNIT I, UNIT II, ..., UNIT VI.
+    
+    Handles: UNIT-III, UNIT -III, UNITV, UNIT  V, UNIT:IV, UNITVI, etc.
+    """
+    if not unit_text:
+        return None
+    text = str(unit_text).upper().strip()
+    # Remove all separators (hyphens, colons, extra spaces) to get compact form
+    compact = re.sub(r'[\s\-:]+', '', text)
+    mapping = {
+        "UNITI": "UNIT I",
+        "UNITII": "UNIT II",
+        "UNITIII": "UNIT III",
+        "UNITIV": "UNIT IV",
+        "UNITV": "UNIT V",
+        "UNITVI": "UNIT VI",
+    }
+    return mapping.get(compact, text)
+
+
 def split_syllabus_into_subjects(full_text, source_filename):
     """
     Parse a multi-subject syllabus PDF using "Course Code:" as block anchors.
@@ -1154,21 +1245,9 @@ def split_syllabus_into_subjects(full_text, source_filename):
     clean_text = re.sub(r'--- Page \d+ ---', '', full_text)
     
     semester = "Unknown"
-    sem_match = re.search(r'sem(\d+)', source_filename, re.IGNORECASE)
-    if sem_match:
-        semester = f"Semester {sem_match.group(1)}"
-    
-    # Fallback mapping: course code -> subject name
-    SUBJECT_MAP = {
-        "GR22A1005": "ENGINEERING CHEMISTRY",
-        "GR22A1008": "FUNDAMENTALS OF ELECTRICAL ENGINEERING",
-        "GR22A3052": "SOFTWARE ENGINEERING",
-        "GR22A2069": "DATABASE MANAGEMENT SYSTEMS",
-        "GR22A2075": "DISCRETE MATHEMATICS",
-        "GR22A3047": "PRINCIPLES OF PROGRAMMING LANGUAGES",
-        "GR22A3115": "AUTOMATA AND COMPILER DESIGN",
-        # Add more as needed from extraction logs
-    }
+    headings = set(re.findall(r"(?i)\b(?:[IVX]+\s+(?:Year|B\.?Tech)\s+)?[IVX0-9]+\s+Semester\b", clean_text))
+    if len(headings) == 1:
+        semester = next(iter(headings))
     
     # Find all course code positions
     code_pattern = re.compile(r'Course\s*Code\s*:\s*([A-Z0-9]+)', re.IGNORECASE)
@@ -1212,18 +1291,9 @@ def split_syllabus_into_subjects(full_text, source_filename):
                     subject_name = line
                     break
         
-        # Post-extraction fallback using hardcoded mapping
-        if not subject_name or subject_name == "Unknown Subject":
-            subject_name = SUBJECT_MAP.get(course_code, "Unknown Subject")
-            if subject_name != "Unknown Subject":
-                print(f"    [DEBUG] Used fallback mapping for {course_code}: {subject_name}")
-        
-        # Subject Name Normalization (Repair PDF spacing artifacts)
-        original_name = subject_name
-        subject_name = normalize_subject_name(subject_name)
-        if original_name != subject_name and subject_name != "Unknown Subject":
-            print(f"    [DEBUG] Subject name normalized: '{original_name}' -> '{subject_name}'")
-        
+        # Preserve extracted titles; missing names must not be guessed from a map.
+        subject_name = subject_name or ""
+
         # Get content: from this course code to next course code (or end)
         content_end = matches[i+1].start() if i+1 < len(matches) else len(clean_text)
         content = clean_text[start_pos:content_end]
@@ -1248,7 +1318,7 @@ def split_syllabus_into_subjects(full_text, source_filename):
             
             # 1. Create SUBJECT_META chunk
             if len(pre_unit_content) > 50:
-                docs.append(Document(
+                docs.append(make_document(
                     page_content=pre_unit_content,
                     metadata={
                         "source": source_filename,
@@ -1261,15 +1331,155 @@ def split_syllabus_into_subjects(full_text, source_filename):
                 ))
                 meta_count += 1
             
-            # 2. Create UNIT chunks
+            # 2. Create UNIT chunks (with textbook/reference separation)
+            _COMBINED_BOOKS_HEADER = re.compile(
+                r'(?m)^\s*(?:[IVXLC\d]+\.\s*)?(TEXT\s*BOOKS?\s*(?:AND|&|/|and)\s*REFERENCES?|TEXT\s*BOOKS?AND\s*REFERENCES?)\s*(?:[:\-\n]|$)',
+                re.IGNORECASE
+            )
+            _TEXTBOOK_HEADER = re.compile(
+                r'(?m)^\s*(?:[IVXLC\d]+\.\s*)?(TEXT\s*BOOKS?|PRESCRIBED\s*BOOKS?|SUGGESTED\s*READINGS?)\s*(?:[:\-\n]|$)',
+                re.IGNORECASE
+            )
+            _REFERENCE_HEADER = re.compile(
+                r'(?m)^\s*(?:[IVXLC\d]+\.\s*)?(REFERENCE\s*BOOKS?|REFERENCES?|REFERENCE\s*MATERIAL|ADDITIONAL\s*REFERENCES?)\s*(?:[:\-\n]|$)',
+                re.IGNORECASE
+            )
+
+            def clean_book_section(text):
+                leakage_patterns = [
+                    r'GOKARAJU\s*RANGARAJU',
+                    r'INSTITUTE\s*OF\s*ENGINEERING',
+                    r'Course\s*Code\s*:',
+                    r'I{1,4}\s*Year\s*I{1,3}\s*Semester'
+                ]
+                first_leak_pos = len(text)
+                for pat in leakage_patterns:
+                    m = re.search(pat, text, re.IGNORECASE)
+                    if m and m.start() < first_leak_pos:
+                        first_leak_pos = m.start()
+                        
+                lines = text[:first_leak_pos].split('\n')
+                valid_lines = []
+                for line in lines:
+                    if re.match(r'^\s*[A-Z\s]{10,}\s*$', line):
+                        # Strict check for 2+ words to avoid false positives on random single capitalized words
+                        clean_words = [w for w in line.split() if w.isalpha()]
+                        if len(clean_words) >= 2:
+                            break
+                    valid_lines.append(line)
+                return "\n".join(valid_lines).strip()
+            
             parts = unit_header_pattern.split(unit_content)
-            # parts will be ['', 'UNIT I', ' body...', 'UNIT II', ' body...', ...]
+            tb_count = 0
+            ref_count = 0
+            seen_chunks = set()
+
             for j in range(1, len(parts), 2):
                 header = parts[j]
                 body = parts[j+1] if j+1 < len(parts) else ""
                 combined = (header + body).strip()
-                if combined:
-                    docs.append(Document(
+                if not combined:
+                    continue
+                
+                combined_match = _COMBINED_BOOKS_HEADER.search(combined)
+                tb_match = _TEXTBOOK_HEADER.search(combined)
+                ref_match = _REFERENCE_HEADER.search(combined)
+
+                first_match_pos = len(combined)
+                header_type = None
+
+                if combined_match and combined_match.start() < first_match_pos:
+                    first_match_pos = combined_match.start()
+                    header_type = "COMBINED"
+                if tb_match and tb_match.start() < first_match_pos:
+                    if not (combined_match and combined_match.start() == tb_match.start()):
+                        first_match_pos = tb_match.start()
+                        header_type = "TB"
+                if ref_match and ref_match.start() < first_match_pos:
+                    first_match_pos = ref_match.start()
+                    header_type = "REF"
+
+                if header_type:
+                    unit_only = combined[:first_match_pos].strip()
+                    after_books = combined[first_match_pos:].strip()
+                    
+                    if unit_only and len(unit_only) > 50:
+                        docs.append(make_document(
+                            page_content=unit_only,
+                            metadata={
+                                "source": source_filename,
+                                "doc_type": "syllabus",
+                                "subject": subject_name,
+                                "course_code": course_code,
+                                "semester": semester,
+                                "chunk_type": "unit",
+                                "unit": header.strip()
+                            }
+                        ))
+                        unit_count += 1
+                    
+                    tb_text = ""
+                    ref_text = ""
+
+                    if header_type == "COMBINED":
+                        secondary_ref = _REFERENCE_HEADER.search(after_books, pos=10)
+                        if secondary_ref:
+                            tb_text = after_books[:secondary_ref.start()]
+                            ref_text = after_books[secondary_ref.start():]
+                        else:
+                            tb_text = after_books
+                    elif header_type == "TB":
+                        secondary_ref = _REFERENCE_HEADER.search(after_books, pos=5)
+                        if secondary_ref:
+                            tb_text = after_books[:secondary_ref.start()]
+                            ref_text = after_books[secondary_ref.start():]
+                        else:
+                            tb_text = after_books
+                    elif header_type == "REF":
+                        ref_text = after_books
+
+                    tb_text = clean_book_section(tb_text)
+                    ref_text = clean_book_section(ref_text)
+
+                    def norm_for_dedup(t):
+                        return re.sub(r'\W+', '', t).lower()
+
+                    if tb_text and len(tb_text) > 30:
+                        tb_norm = norm_for_dedup(tb_text)
+                        if tb_norm not in seen_chunks:
+                            seen_chunks.add(tb_norm)
+                            docs.append(make_document(
+                                page_content=tb_text,
+                                metadata={
+                                    "source": source_filename,
+                                    "doc_type": "syllabus",
+                                    "subject": subject_name,
+                                    "course_code": course_code,
+                                    "semester": semester,
+                                    "chunk_type": "textbooks"
+                                }
+                            ))
+                            tb_count += 1
+
+                    if ref_text and len(ref_text) > 30:
+                        ref_norm = norm_for_dedup(ref_text)
+                        if ref_norm not in seen_chunks:
+                            seen_chunks.add(ref_norm)
+                            docs.append(make_document(
+                                page_content=ref_text,
+                                metadata={
+                                    "source": source_filename,
+                                    "doc_type": "syllabus",
+                                    "subject": subject_name,
+                                    "course_code": course_code,
+                                    "semester": semester,
+                                    "chunk_type": "references"
+                                }
+                            ))
+                            ref_count += 1
+
+                else:
+                    docs.append(make_document(
                         page_content=combined,
                         metadata={
                             "source": source_filename,
@@ -1278,15 +1488,15 @@ def split_syllabus_into_subjects(full_text, source_filename):
                             "course_code": course_code,
                             "semester": semester,
                             "chunk_type": "unit",
-                            "unit": header.strip().upper()
+                            "unit": header.strip()
                         }
                     ))
                     unit_count += 1
-            print(f"    -> Created {meta_count} meta + {unit_count} unit chunks for {subject_name}")
+            print(f"    -> Created {meta_count} meta + {unit_count} unit + {tb_count} textbook + {ref_count} reference chunks for {subject_name}")
             
         else:
             # Fallback (Step 4: create single document if no units found)
-            doc = Document(
+            doc = make_document(
                 page_content=content_clean,
                 metadata={
                     "source": source_filename,
@@ -1306,7 +1516,7 @@ def split_syllabus_into_subjects(full_text, source_filename):
 # Document Loaders (recursive via os.walk)
 # ──────────────────────────────────────────────
 
-def load_pdf_documents(directory):
+def load_pdf_documents(directory, outcome_tracker=None):
     """Load and extract text from PDF files, recursively scanning all subfolders.
 
     - Timetable/schedule PDFs → multi-region extraction via pdfplumber
@@ -1322,10 +1532,11 @@ def load_pdf_documents(directory):
     # Recursively discover all PDF files
     pdf_files = []  # list of (full_path, relative_path)
     for root, dirs, files in os.walk(directory):
+        dirs[:] = [name for name in dirs if not managed_path(os.path.relpath(os.path.join(root, name), directory))]
         for f in sorted(files):
             if f.lower().endswith('.pdf'):
                 full_path = os.path.join(root, f)
-                rel_path = os.path.relpath(full_path, directory)
+                rel_path = normalize_source_path(os.path.relpath(full_path, directory))
                 pdf_files.append((full_path, rel_path))
 
     if not pdf_files:
@@ -1337,12 +1548,15 @@ def load_pdf_documents(directory):
         print(f"    - {rp}")
 
     for full_path, rel_path in pdf_files:
+        doc_type = None
         try:
             print(f"\nProcessing {rel_path}...")
             doc_type = classify_document(rel_path)
             
             if doc_type is None:
                 print(f"  [SKIP] Skipping unsupported file: {rel_path}")
+                if outcome_tracker:
+                    outcome_tracker.record(rel_path, classification=None, status="skipped", outcome_code="unclassified", chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                 continue
 
             # Route timetable PDFs through the multi-region extractor
@@ -1350,6 +1564,9 @@ def load_pdf_documents(directory):
                 print(f"  Using pdfplumber (multi-region timetable extraction)...")
                 chunks = extract_timetable_all_chunks(full_path, rel_path)
                 timetable_chunks.extend(chunks)
+                if outcome_tracker:
+                    n = sum(1 for item in chunks if item.metadata.get("source_path") == rel_path)
+                    outcome_tracker.record(rel_path, classification=doc_type, status="processed" if n else "skipped", outcome_code="processed" if n else "no_chunks_after_filter", chunks_before_filter=n, chunks_filtered=0, chunks_indexed=n)
                 print(f"  [OK] Extracted {len(chunks)} chunks from {rel_path}")
             elif doc_type == "syllabus":
                 print(f"  Using multi-subject syllabus parsing...")
@@ -1363,9 +1580,15 @@ def load_pdf_documents(directory):
                 full_text = clean_extracted_text(full_text)
                 if not full_text.strip() or len(full_text.strip()) < 200:
                     print(f"  ❌ SKIPPED (empty or scanned PDF): {rel_path}")
+                    if outcome_tracker:
+                        code = "empty_content" if not full_text.strip() else "insufficient_extracted_text"
+                        outcome_tracker.record(rel_path, classification=doc_type, status="skipped", outcome_code=code, chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                 else:
                     subject_docs = split_syllabus_into_subjects(full_text, rel_path)
                     timetable_chunks.extend(subject_docs)
+                    if outcome_tracker:
+                        n = sum(1 for item in subject_docs if item.metadata.get("source_path") == rel_path)
+                        outcome_tracker.record(rel_path, classification=doc_type, status="processed" if n else "skipped", outcome_code="processed" if n else "no_chunks_after_filter", chunks_before_filter=n, chunks_filtered=0, chunks_indexed=n)
                     print(f"  [OK] Extracted {len(subject_docs)} subject documents from {rel_path}")
             elif doc_type == "regulations":
                 print(f"  Using semantic chunking for {doc_type}...")
@@ -1379,10 +1602,16 @@ def load_pdf_documents(directory):
                 full_text = clean_extracted_text(full_text)
                 if not full_text.strip() or len(full_text.strip()) < 200:
                     print(f"  ❌ SKIPPED (scanned or empty PDF): {rel_path}")
+                    if outcome_tracker:
+                        code = "empty_content" if not full_text.strip() else "insufficient_extracted_text"
+                        outcome_tracker.record(rel_path, classification=doc_type, status="skipped", outcome_code=code, chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                     continue
 
                 chunks = extract_regulation_chunks(full_text, rel_path, doc_type)
                 timetable_chunks.extend(chunks)
+                if outcome_tracker:
+                    n = sum(1 for item in chunks if item.metadata.get("source_path") == rel_path)
+                    outcome_tracker.record(rel_path, classification=doc_type, status="processed" if n else "skipped", outcome_code="processed" if n else "no_chunks_after_filter", chunks_before_filter=n, chunks_filtered=0, chunks_indexed=n)
                 print(f"  [OK] Extracted {len(chunks)} semantic chunks from {rel_path}")
             else:
                 # Standard text extraction with PyPDF2
@@ -1402,9 +1631,12 @@ def load_pdf_documents(directory):
 
                 if not full_text.strip() or len(full_text.strip()) < 200:
                     print(f"  ❌ SKIPPED (scanned or empty PDF): {rel_path}")
+                    if outcome_tracker:
+                        code = "empty_content" if not full_text.strip() else "insufficient_extracted_text"
+                        outcome_tracker.record(rel_path, classification=doc_type, status="skipped", outcome_code=code, chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                     continue
 
-                doc = Document(
+                doc = make_document(
                     page_content=full_text,
                     metadata={
                         "source": rel_path,
@@ -1416,13 +1648,15 @@ def load_pdf_documents(directory):
                 print(f"  [OK] Successfully processed {rel_path} ({total_pages} pages, {len(full_text)} chars)")
 
         except Exception as e:
-            print(f"  [ERROR] Error processing {rel_path}: {str(e)}")
-            continue
+            print(f"  [ERROR] Error processing PDF {rel_path}: {type(e).__name__}")
+            if outcome_tracker:
+                outcome_tracker.record(rel_path, classification=doc_type, status="failed", outcome_code="parser_error", failure_code="parser_error")
+            raise RuntimeError(f"Failed to process PDF source: {rel_path}") from e
 
     return regular_documents, timetable_chunks
 
 
-def load_txt_documents(directory):
+def load_txt_documents(directory, outcome_tracker=None):
     """Load and read text from .txt files, recursively scanning all subfolders.
 
     Each TXT file becomes a Document with metadata tracking the
@@ -1433,10 +1667,11 @@ def load_txt_documents(directory):
     # Recursively discover all TXT files
     txt_files = []  # list of (full_path, relative_path)
     for root, dirs, files in os.walk(directory):
+        dirs[:] = [name for name in dirs if not managed_path(os.path.relpath(os.path.join(root, name), directory))]
         for f in sorted(files):
             if f.lower().endswith('.txt'):
                 full_path = os.path.join(root, f)
-                rel_path = os.path.relpath(full_path, directory)
+                rel_path = normalize_source_path(os.path.relpath(full_path, directory))
                 txt_files.append((full_path, rel_path))
 
     if not txt_files:
@@ -1444,12 +1679,15 @@ def load_txt_documents(directory):
         return documents
 
     for full_path, rel_path in txt_files:
+        doc_type = None
         try:
             print(f"Processing {rel_path}...")
 
             # Skip files that are actually binary (e.g., PDFs renamed to .txt)
             if is_binary_file(full_path):
                 print(f"  WARNING: {rel_path} appears to be a binary file (PDF?), skipping. Rename to .pdf instead.")
+                if outcome_tracker:
+                    outcome_tracker.record(rel_path, classification=None, status="skipped", outcome_code="binary_content", chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                 continue
 
             # Read with UTF-8 encoding (fallback to latin-1 if needed)
@@ -1465,15 +1703,19 @@ def load_txt_documents(directory):
 
             if not full_text.strip():
                 print(f"  WARNING: {rel_path} is empty or contains no readable text.")
+                if outcome_tracker:
+                    outcome_tracker.record(rel_path, classification=None, status="skipped", outcome_code="empty_content", chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                 continue
 
             # Create a Document object with metadata
             doc_type = classify_document(rel_path)
             if doc_type is None:
                 print(f"  [SKIP] Skipping unsupported TXT file: {rel_path}")
+                if outcome_tracker:
+                    outcome_tracker.record(rel_path, classification=None, status="skipped", outcome_code="unclassified", chunks_before_filter=0, chunks_filtered=0, chunks_indexed=0)
                 continue
 
-            doc = Document(
+            doc = make_document(
                 page_content=full_text,
                 metadata={
                     "source": rel_path,
@@ -1485,8 +1727,10 @@ def load_txt_documents(directory):
             print(f"  [OK] Successfully processed {rel_path} ({len(full_text)} chars)")
 
         except Exception as e:
-            print(f"  [ERROR] Error processing {rel_path}: {str(e)}")
-            continue
+            print(f"  [ERROR] Error processing TXT {rel_path}: {type(e).__name__}")
+            if outcome_tracker:
+                outcome_tracker.record(rel_path, classification=doc_type, status="failed", outcome_code="processing_error", failure_code="processing_error")
+            raise RuntimeError(f"Failed to process TXT source: {rel_path}") from e
 
     return documents
 
@@ -1495,46 +1739,68 @@ def load_txt_documents(directory):
 # Main Pipeline
 # ──────────────────────────────────────────────
 
-def main():
+def main(argv=None):
     """Main vectorization pipeline: load PDFs & TXTs → chunk → embed → store in ChromaDB."""
 
-    # Ensure directories exist
-    if not os.path.exists("data"):
-        os.makedirs("data")
-        print("Created 'data' directory. Please add your institutional PDF/TXT files here.")
-        return
+    parser = argparse.ArgumentParser(description="Build a new isolated SCA staging index.")
+    parser.add_argument(
+        "--staging-target",
+        required=True,
+        help="Explicit absolute path to a new staging generation directory.",
+    )
+    parser.add_argument(
+        "--metadata-schema-version", choices=("1", "2"), default=None,
+        help="Select metadata schema explicitly; this extraction pipeline supports v2.",
+    )
+    args = parser.parse_args(argv)
+    metadata_schema_version = _require_v2_cli_schema(args.metadata_schema_version)
+    # Resolve and reject protected or existing paths before any directory,
+    # embedding model, or Chroma database operation can occur.
+    staging_target = validate_staging_target(args.staging_target)
 
-    if not os.path.exists("vector_db_dir"):
-        os.makedirs("vector_db_dir")
-        print("Created 'vector_db_dir' directory for storing vectorized documents.")
+    # Never silently create an empty source directory and report a successful build.
+    if not os.path.exists("data"):
+        raise FileNotFoundError("Source document directory 'data' does not exist.")
+    chunking_config = {
+        "schema_version": 1,
+        "generic_chunk_size": 1500,
+        "generic_chunk_overlap": 300,
+        "specialized_pipeline": "vectorize_documents.py:metadata-v2",
+    }
+    source_hashes = snapshot_source_files("data")
+    outcome_tracker = _PreparationOutcomeTracker(source_hashes)
+    outcome_tracker.start_processing()
+    index_build_started = False
+    build_succeeded = False
 
     try:
-        # Load embedding model
+        outcome_tracker.set_hashes(source_hashes)
+        for source in list(outcome_tracker.manifest["sources"]):
+            if os.path.splitext(source["path"])[1].lower() not in {".pdf", ".txt"}:
+                outcome_tracker.record(
+                    source["path"], classification=None, status="skipped",
+                    outcome_code="unsupported_type", chunks_before_filter=0,
+                    chunks_filtered=0, chunks_indexed=0,
+                )
         print("=" * 60)
         print("SMART CAMPUS ASSISTANT -- Document Vectorization")
         print("=" * 60)
-        print("\n[1/5] Loading embedding model (sentence-transformers/all-MiniLM-L6-v2)...")
-        embeddings = HuggingFaceEmbeddings(
-            model_name="sentence-transformers/all-MiniLM-L6-v2"
-        )
 
         # Load and process documents (PDFs + TXTs) recursively from data/
         print("\n[2/5] Loading and processing documents from ./data/ (recursive)...")
 
         print("\n  --- PDF files ---")
-        regular_pdf_docs, timetable_day_chunks = load_pdf_documents("data")
+        regular_pdf_docs, timetable_day_chunks = load_pdf_documents("data", outcome_tracker)
 
         print("\n  --- TXT files ---")
-        txt_documents = load_txt_documents("data")
+        txt_documents = load_txt_documents("data", outcome_tracker)
 
         # Documents that need generic text splitting
         documents_to_split = regular_pdf_docs + txt_documents
 
         total_loaded = len(documents_to_split) + len(timetable_day_chunks)
         if total_loaded == 0:
-            print("\nNo documents were successfully processed.")
-            print("Please add PDF or TXT files to the ./data/ directory and try again.")
-            return
+            raise ValueError("No supported source documents were successfully processed.")
 
         print(f"\n  Regular documents: {len(documents_to_split)} ({len(regular_pdf_docs)} PDF, {len(txt_documents)} TXT)")
         print(f"  Timetable chunks (pre-built): {len(timetable_day_chunks)}")
@@ -1558,10 +1824,32 @@ def main():
         if documents_to_split:
             split_chunks = text_splitter.split_documents(documents_to_split)
             total_before = len(split_chunks)
+            chunks_before_by_source = {}
+            for chunk in split_chunks:
+                source = str(chunk.metadata.get("source_path", ""))
+                chunks_before_by_source[source] = chunks_before_by_source.get(source, 0) + 1
 
             # Filter out noisy/binary chunks
             split_chunks = [c for c in split_chunks if not is_noisy_chunk(c.page_content)]
             filtered_count = total_before - len(split_chunks)
+            chunks_after_by_source = {}
+            for chunk in split_chunks:
+                source = str(chunk.metadata.get("source_path", ""))
+                chunks_after_by_source[source] = chunks_after_by_source.get(source, 0) + 1
+            for document in documents_to_split:
+                source = str(document.metadata.get("source_path", ""))
+                before = chunks_before_by_source.get(source, 0)
+                indexed = chunks_after_by_source.get(source, 0)
+                filtered = before - indexed
+                outcome_tracker.record(
+                    source,
+                    classification=document.metadata.get("doc_type"),
+                    status="processed" if indexed else "skipped",
+                    outcome_code="processed" if indexed else "no_chunks_after_filter",
+                    chunks_before_filter=before,
+                    chunks_filtered=filtered,
+                    chunks_indexed=indexed,
+                )
 
             print(f"  Split into {total_before} chunks")
             if filtered_count > 0:
@@ -1582,8 +1870,8 @@ def main():
         source_counts = {}
         type_counts = {}
         for chunk in all_chunks:
-            src = chunk.metadata.get("source", "unknown")
-            day = chunk.metadata.get("day", "")
+            src = chunk.metadata.get("source_path", "unknown")
+            day = chunk.metadata.get("weekday", "")
             doc_type = chunk.metadata.get("doc_type", "unknown")
 
             label = f"{src} [{day}]" if day else f"{src} [{doc_type}]"
@@ -1619,58 +1907,37 @@ def main():
 
         print("  Metadata sanitization complete.")
 
-        # Create and persist vector database
-        print("\n[5/5] Creating vector database in ./vector_db_dir/ ...")
+        outcome_tracker.finish_processing(len(all_chunks))
 
-        texts = [doc.page_content for doc in all_chunks]
-        metadatas = [doc.metadata for doc in all_chunks]
+        # Schema and source validation occur on the complete in-memory set.
+        # Only then is a fresh generation directory created.
+        generation_path, outcome_tracker = _create_v2_generation_after_preparation(
+            staging_target=staging_target, source_root="data", documents=all_chunks,
+            source_hashes=source_hashes, preparation_tracker=outcome_tracker,
+            chunking_config={**chunking_config, "metadata_schema_version": metadata_schema_version},
+        )
 
-        import chromadb
-        from chromadb.config import Settings
+        # Persist only to the explicitly validated staging generation.
+        print(f"\n[5/5] Building staging index in {staging_target} ...")
 
-        db_path = "vector_db_dir"
+        def create_embeddings():
+            from langchain_huggingface import HuggingFaceEmbeddings
 
-        def _create_and_populate(path):
-            """Instantiate ChromaDB, create collection, and add all chunks."""
-            client = chromadb.PersistentClient(
-                path=path, settings=Settings(anonymized_telemetry=False)
+            return HuggingFaceEmbeddings(
+                model_name=EMBEDDING_MODEL_IDENTIFIER,
+                model_kwargs={
+                    "revision": EMBEDDING_MODEL_REVISION,
+                    "local_files_only": True,
+                },
             )
-            print(f"[DEBUG] Opening fresh Chroma collection v3")
-            print(f"[DEBUG] Persist directory path: {path}")
 
-            # Drop old collection if it exists
-            try:
-                client.delete_collection("campus_documents_v3")
-            except Exception:
-                pass
-
-            collection = client.get_or_create_collection("campus_documents_v3")
-            print(f"[DEBUG] Collection created successfully")
-
-            embeddings_list = embeddings.embed_documents(texts)
-            ids = [f"doc_{i}" for i in range(len(texts))]
-
-            collection.add(
-                ids=ids,
-                documents=texts,
-                metadatas=metadatas,
-                embeddings=embeddings_list,
-            )
-            return collection
-
-        try:
-            _create_and_populate(db_path)
-        except (KeyError, Exception) as first_err:
-            if "_type" in str(first_err) or "configuration" in str(first_err).lower():
-                print(f"\n  [!] Incompatible vector DB format detected -- wiping {db_path}/ and retrying...")
-                if os.path.exists(db_path):
-                    shutil.rmtree(db_path, ignore_errors=True)
-                os.makedirs(db_path, exist_ok=True)
-                _create_and_populate(db_path)
-            else:
-                print("TRACEBACK:")
-                print(traceback.format_exc())
-                raise
+        index_build_started = True
+        result = build_staging_index(
+            generation_path=generation_path,
+            documents=all_chunks,
+            embedding_factory=create_embeddings,
+        )
+        build_succeeded = True
 
         # Compute category-specific counts for the final report
         report_cats = ["syllabus", "regulations", "timetable", "notices", "placements"]
@@ -1690,14 +1957,20 @@ def main():
         print(f"  - Timetable: {final_counts['timetable']}")
         print(f"  - Notices: {final_counts['notices']}")
         print(f"  - Placements: {final_counts['placements']}")
-        print(f"\nVector database stored in ./vector_db_dir/")
+        print(f"\nStaging vector database stored in {result.generation_path / 'chroma'}")
         print(f"{'=' * 60}")
 
     except Exception as e:
         print(f"\nERROR: {str(e)}")
         print(traceback.format_exc())
-        print("\nPlease ensure all required dependencies are installed:")
-        print("  pip install -r requirements.txt")
+        if not build_succeeded and isinstance(outcome_tracker, SourceOutcomeTracker):
+            outcome_tracker.reload()
+            if index_build_started:
+                if outcome_tracker.manifest["build_status"] != "failed":
+                    outcome_tracker.fail_build("build_error")
+            elif outcome_tracker.manifest["build_status"] != "failed":
+                outcome_tracker.fail_processing("processing_error")
+        raise
 
 
 if __name__ == "__main__":

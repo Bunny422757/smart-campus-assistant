@@ -1,0 +1,70 @@
+name: Production checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - run: npm audit --prefix frontend --omit=dev --audit-level=high
+      - run: npm run build --prefix frontend
+      - run: docker build --target runtime -t sca-ci .
+      - name: Run API and security regressions in the Linux image
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp --entrypoint sh \
+            -v "$PWD/tests:/opt/sca/tests:ro" sca-ci -c \
+            'pip install --target /tmp/checks pytest httpx && PYTHONPATH=/tmp/checks:/opt/sca python -m pytest -q tests/test_public_deployment.py tests/test_auth.py tests/test_api_error_contract.py tests/test_request_body_limits.py tests/test_chat_protection.py'
+      - name: Run isolated production smoke test
+        run: |
+          set -eu
+          python -m pip install fpdf
+          python deploy/smoke_fixture.py "$RUNNER_TEMP/smoke-corpus"
+          docker run -d --name sca-ci -p 127.0.0.1:7860:7860 \
+            -e SCA_BUILD_PUBLIC_INDEX=1 \
+            -v "$RUNNER_TEMP/smoke-corpus:/opt/sca/corpus:ro" sca-ci
+          python deploy/smoke_public.py http://127.0.0.1:7860 123
+      - name: Container diagnostics
+        if: failure()
+        run: docker logs sca-ci || true
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ENABLE_PUBLIC_DEPLOY == '1'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: sca-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the approved release image before triggering deployment
+        run: |
+          set -eu
+          test -f deploy/corpus/approval.json
+          docker build --target release -t sca-approved-release .
+          docker run -d --name sca-release -p 127.0.0.1:7860:7860 sca-approved-release
+          curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
+            http://127.0.0.1:7860/api/ready
+      - name: Trigger approved Render deploy
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          set -eu
+          test -n "$DEPLOY_HOOK"
+          curl --fail --silent --show-error --max-time 30 --request POST \
+            --get --data-urlencode "ref=$GITHUB_SHA" "$DEPLOY_HOOK" --output /dev/null
