@@ -78,3 +78,30 @@ def test_public_surface_blocks_maintenance_and_debug(monkeypatch, tmp_path):
         text = " ".join(page.extract_text() for page in PdfReader(BytesIO(export.content)).pages)
         assert "What is the documented policy?" in text
         assert " ".join(text.split()).count("Check the cited section.") == 50
+
+
+
+def test_quantized_and_default_snapshots_are_not_interchangeable(monkeypatch, tmp_path):
+    import json
+    import sqlite3
+
+    from backend.campus.index import REVISION, SCHEMA, embedding_revision
+    from backend.public_corpus import matching_index
+
+    source = "data/placements/sample.pdf"
+    approved = {source: "a" * 64}
+    index = tmp_path / "lookup.db"
+    with sqlite3.connect(index) as connection:
+        connection.execute("CREATE TABLE snapshot (id INTEGER, schema INTEGER, model TEXT, manifest TEXT)")
+        records = [{"source": source, "sha256": approved[source], "status": "indexed", "chunks": []}]
+        connection.execute("INSERT INTO snapshot VALUES (1, ?, ?, ?)", (SCHEMA, REVISION, json.dumps(records)))
+
+    monkeypatch.delenv("SCA_CAMPUS_ENCODER", raising=False)
+    assert matching_index(index, approved)
+    monkeypatch.setenv("SCA_CAMPUS_ENCODER", "onnx-int8")
+    assert not matching_index(index, approved)
+    with sqlite3.connect(index) as connection:
+        connection.execute("UPDATE snapshot SET model=?", (embedding_revision(),))
+    assert matching_index(index, approved)
+    monkeypatch.delenv("SCA_CAMPUS_ENCODER")
+    assert not matching_index(index, approved)

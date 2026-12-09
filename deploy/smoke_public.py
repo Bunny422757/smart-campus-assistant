@@ -42,7 +42,8 @@ with closing(connection_type(url.hostname, url.port, timeout=10)) as connection:
     connection.request("POST", "/api/chat", headers={"Content-Type": "application/json",
                                                     "Content-Length": "300000", "Expect": "100-continue"})
     assert connection.getresponse().status == 413
-query = {"message": "How many students were placed in 2015-16?"}
+year = sys.argv[3] if len(sys.argv) > 3 else "2015-16"
+query = {"message": f"How many students were placed in {year}?"}
 with ThreadPoolExecutor(max_workers=3) as pool:
     statuses = [code for code, _ in pool.map(lambda _: request("/api/chat", query), range(3))]
 assert 200 in statuses and set(statuses) <= {200, 503}

@@ -60,6 +60,8 @@ Run the full backend suite with the optional legacy requirements, pytest, and th
 
 ## Deploy
 
+The [Render Free profile](docs/render-free-demo.md) describes the lightweight synthetic demo and its release gates.
+
 See the [production runbook](docs/production-deployment.md) for Docker, an approved public corpus, readiness checks, hosting costs, and the gated GitHub Actions workflow. The [dependency hardening report](docs/dependency-hardening.md) records the production lock, advisory dispositions, and validation.
 
 ## Known limitations

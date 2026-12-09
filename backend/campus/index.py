@@ -30,7 +30,21 @@ def data_path() -> Path:
     return (ROOT / Path(os.getenv("SCA_DATA_DIR", "data")).expanduser()).resolve()
 
 
+def embedding_revision():
+    backend = os.getenv("SCA_CAMPUS_ENCODER", "torch")
+    if backend == "onnx-int8":
+        return REVISION + ":onnx-int8-avx2-v1"
+    if backend != "torch":
+        raise ValueError("Unknown campus embedding backend.")
+    return REVISION
+
+
 def encoder():
+    if embedding_revision() != REVISION:
+        from backend.campus.onnx_encoder import OnnxMiniLM
+
+        return OnnxMiniLM(Path(os.environ["SCA_ONNX_MODEL_DIR"]))
+
     from sentence_transformers import SentenceTransformer
 
     return SentenceTransformer(MODEL, revision=REVISION, local_files_only=True, device="cpu")
@@ -54,7 +68,7 @@ def build(root: Path, path: Path) -> list[dict]:
         db.execute("CREATE TABLE IF NOT EXISTS vectors (id TEXT PRIMARY KEY, embedding BLOB NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
         old = db.execute("SELECT schema, model, manifest FROM snapshot WHERE id=1").fetchone()
-        compatible = old and old[:2] == (SCHEMA, REVISION)
+        compatible = old and old[:2] == (SCHEMA, embedding_revision())
         previous = {row["source"]: row for row in json.loads(old[2])} if compatible else {}
         rows = inventory(root, previous)
         if not compatible:
@@ -71,7 +85,7 @@ def build(root: Path, path: Path) -> list[dict]:
             db.executemany("INSERT INTO vectors VALUES (?, ?)",
                            [(c.id, v.astype("<f4").tobytes()) for c, v in zip(missing, vectors, strict=True)])
         db.executemany("DELETE FROM vectors WHERE id=?", [(key,) for key in present - current])
-        db.execute("INSERT OR REPLACE INTO snapshot VALUES (1, ?, ?, ?)", (SCHEMA, REVISION, json.dumps(rows)))
+        db.execute("INSERT OR REPLACE INTO snapshot VALUES (1, ?, ?, ?)", (SCHEMA, embedding_revision(), json.dumps(rows)))
     return public_inventory(rows)
 
 
@@ -93,7 +107,7 @@ class CampusIndex:
         with closing(_connect(path, readonly=True)) as db:
             db.execute("BEGIN")
             schema, revision, manifest = db.execute("SELECT schema, model, manifest FROM snapshot WHERE id=1").fetchone()
-            if (schema, revision) != (SCHEMA, REVISION):
+            if (schema, revision) != (SCHEMA, embedding_revision()):
                 raise ValueError("Incompatible campus index")
             self.rows = json.loads(manifest)
             vectors = dict(db.execute("SELECT id, embedding FROM vectors"))

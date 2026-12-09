@@ -2,7 +2,12 @@
 import { ArrowUpRight, BookOpen, GraduationCap, MapPin, ShieldCheck } from "lucide-react";
 import campusPhoto from "@/assets/griet-campus.webp";
 
-const QUESTIONS = [
+const IS_DEMO = import.meta.env.VITE_SYNTHETIC_DEMO === "1";
+const QUESTIONS = IS_DEMO ? [
+  { icon: BookOpen, theme: "syllabus", title: "Example course", query: "What topics are in Unit I of Fictional Data Systems?" },
+  { icon: ShieldCheck, theme: "policy", title: "Example attendance policy", query: "What minimum attendance does the fictional policy require?" },
+  { icon: GraduationCap, theme: "placement", title: "Example placement totals", query: "How many students were placed in 2042-43?" },
+] : [
   { icon: BookOpen, theme: "syllabus", title: "GR22 CSE courses", query: "What courses are in GR22 CSE semester 3?" },
   { icon: ShieldCheck, theme: "policy", title: "Exam attendance", query: "What minimum attendance do GR22 EEE students need?" },
   { icon: GraduationCap, theme: "placement", title: "Placement outcomes", query: "How many students were placed in 2015-16?" },
@@ -18,13 +23,13 @@ export default function WelcomeHero({ composer, onSuggestionClick, disabled }: {
       <section className="campus-welcome relative isolate grid overflow-hidden rounded-[1.65rem] lg:grid-cols-[0.88fr_1.12fr]">
         <div className="campus-welcome-copy relative px-6 pb-8 pt-8 sm:px-9 sm:pt-10 lg:px-10 lg:pb-15 lg:pt-12">
           <p className="campus-eyebrow flex items-center gap-2 text-xs font-semibold uppercase">
-            <span aria-hidden="true" /> GRIET student resources
+            <span aria-hidden="true" /> {IS_DEMO ? "Synthetic demonstration" : "GRIET student resources"}
           </p>
           <h1 className="campus-display mt-4 text-[clamp(2.5rem,5vw,4.4rem)] leading-[0.99] text-white">
             Ask your<br className="hidden lg:block" /> campus.
           </h1>
           <p className="mt-4 max-w-[23rem] text-sm leading-relaxed text-[#fae8df] sm:text-base">
-            Find your syllabus, check academic regulations, and explore historical placement records.
+            {IS_DEMO ? "Explore fictional syllabus, policy, and placement examples." : "Find your syllabus, check academic regulations, and explore historical placement records."}
           </p>
         </div>
         <figure className="campus-panorama relative min-h-32 overflow-hidden sm:min-h-42 lg:min-h-0">
@@ -39,7 +44,7 @@ export default function WelcomeHero({ composer, onSuggestionClick, disabled }: {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1.5">
           <h2 id="campus-ask-title" className="text-sm font-semibold text-foreground">Ask a question</h2>
           <p className="flex items-center gap-1.5 text-xs text-foreground-muted">
-            <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" /> Answers cite campus documents
+            <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" /> {IS_DEMO ? "Answers cite fictional documents" : "Answers cite campus documents"}
           </p>
         </div>
         {composer}

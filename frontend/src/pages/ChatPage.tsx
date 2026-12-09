@@ -34,6 +34,11 @@ export default function ChatPage() {
   return (
     <AppLayout>
       <div className="campus-workspace flex h-full flex-col">
+        {import.meta.env.VITE_SYNTHETIC_DEMO === "1" && (
+          <p role="note" className="border-b border-border bg-card px-4 py-2 text-sm text-foreground sm:px-8">
+            Synthetic demo. All documents and answers are fictional examples. Consult official GRIET sources for academic information.
+          </p>
+        )}
         <div className="border-b border-border px-4 py-2 sm:px-8 lg:hidden">
           <div className="mx-auto max-w-7xl">
             <CategoryPills

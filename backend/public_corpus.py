@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from filelock import FileLock
 
 from backend.acquisition.validate import inspect_pdf
-from backend.campus.index import REVISION, SCHEMA, build, data_path, index_path
+from backend.campus.index import SCHEMA, build, data_path, embedding_revision, index_path
 from backend.campus.ingest import digest
 
 
@@ -48,7 +48,7 @@ def matching_index(path: Path, approved: dict[str, str]) -> bool:
     try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
             row = db.execute("SELECT schema, model, manifest FROM snapshot WHERE id = 1").fetchone()
-            if row is None or row[:2] != (SCHEMA, REVISION):
+            if row is None or row[:2] != (SCHEMA, embedding_revision()):
                 return False
             inventory = json.loads(row[2])
             return (len(inventory) == len(approved)
