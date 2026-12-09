@@ -25,11 +25,12 @@ class BrowserIndex:
 
 
 def initialize(path, private=False):
-    global assistant, documents
+    global assistant, documents, official_links_only
     with gzip.open(path, "rt", encoding="utf-8") as stream:
         export = json.load(stream)
     if not private and not export["releaseAuthorized"]:
         raise ValueError("The selected corpus is a local review artifact.")
+    official_links_only = export.get("officialLinksOnly", False)
     rows = export["documents"]
     documents = {row["source"]: (row["id"], row["filename"]) for row in rows}
     assistant = CampusAssistant(BrowserIndex(rows))
@@ -59,8 +60,11 @@ def evaluate(message, category=None, history="[]", rankings=False):
         sources = []
         for chunk in result.sources:
             document_id, filename = documents[chunk.source]
+            source_url = chunk.source_url or None
+            if source_url and official_links_only:
+                source_url = f"{source_url}#page={chunk.page}"
             sources.append({
-                "source": chunk.source, "source_url": chunk.source_url or None,
+                "source": chunk.source, "source_url": source_url,
                 "document_id": document_id, "chunk_id": chunk.id, "filename": filename,
                 "page": chunk.page, "category": chunk.category, "heading": chunk.section,
                 "regulation": chunk.regulation or None, "academic_year": chunk.academic_year or None,

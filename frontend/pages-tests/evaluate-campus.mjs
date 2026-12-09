@@ -10,12 +10,15 @@ const files = readdirSync(fixtureDirectory).filter(file => /^campus_(grounding|r
 const cases = files.flatMap(file => JSON.parse(readFileSync(resolve(fixtureDirectory, file), "utf8").replace(/^\uFEFF/, ""))
   .map(entry => ({ suite: file, id: entry.id, message: entry.question, history: entry.history ?? [] })));
 if (!cases.length) throw new Error("No benchmark fixtures found");
-const workerFile = readdirSync(resolve("dist-pages-campus/assets")).find(file => /^campus\.worker-.+\.js$/.test(file));
+const buildDir = process.env.PAGES_EVAL_DIST ?? "dist-pages-campus";
+const workerFile = readdirSync(resolve(buildDir, "assets")).find(file => /^campus\.worker-.+\.js$/.test(file));
 if (!workerFile) throw new Error("Build the local campus profile first");
 
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext();
+  let modelLoads = 0;
+  context.on("request", request => { if (request.url().endsWith("/model.onnx")) modelLoads++; });
   await context.route("**/*", route => new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort());
   const page = await context.newPage();
   page.on("console", message => { if (message.type() === "error") console.error(message.text()); });
@@ -40,7 +43,7 @@ try {
     }), record);
     results.push({ suite: record.suite, id: record.id, ...result });
   }
-  console.log(JSON.stringify({ cases: results.length, initialRendererRss, activeRendererRss: await rendererRss(cdp) }));
+  console.log(JSON.stringify({ cases: results.length, modelLoads, initialRendererRss, activeRendererRss: await rendererRss(cdp) }));
   writeFileSync(output, JSON.stringify(results));
 } finally {
   await browser.close();

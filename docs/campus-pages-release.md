@@ -1,6 +1,12 @@
 # Original campus documents on GitHub Pages
 
-The campus browser profile is prepared for local validation. The public Pages workflow still publishes the existing release. An original-corpus release requires authorization from the rights holder for the exact PDF bytes, public downloads, and the redistribution of indexed text and answer excerpts.
+The public Pages workflow builds the verified GR22 facts profile. The full-text profile remains available locally. Publishing original PDF copies, extracted prose or a searchable copy of the documents requires separate authorization.
+
+## Public facts profile
+
+The eight GR22 handbooks under `data/syllabus/` match their official GRIET PDFs byte for byte. The public artifact derives course names, codes, semester assignments, credits and workload values from those verified sources. Each citation points to the official PDF and its physical PDF page. The GitHub Pages artifact contains neither PDF files nor a copy of their text. The index searches the individually factual fields and uses its own answer and display templates. The Indian Copyright Office explains the distinction between factual information and protected expression. GRIET's robots file permits crawling, and the site carries an all-rights-reserved notice. These facts do not establish a license for publishing the college's full content. [GRIET syllabus](https://griet.ac.in/academics/syllabus) · [GRIET website](https://griet.ac.in/) · [Indian Copyright Office guidance](https://copyright.gov.in/Documents/handbook.html)
+
+The official code-of-conduct URL returned a different file from the local copy. A byte-matched source was not established for the placement report or the six standalone semester PDFs. Those files, the deferred calendars and timetable, and the prose from the handbooks are outside this release. Questions requiring that evidence can abstain. The factual projection and original SHA-256 values are recorded in `deploy/pages-facts.json`. Build using `python -m deploy.pages_facts build --facts deploy/pages-facts.json --output frontend/campus-pages-public`, followed by `npm run build -- --mode pages-campus` in the frontend. Full PDFs and raw extracts stay in the operator workspace.
 
 ## Corpus reviewed
 
@@ -22,10 +28,10 @@ Build with `SCA_PAGES_LOCAL_REVIEW=1 npm run build -- --mode pages-campus` from 
 
 The Web Worker runs the same query normalization, metadata filters, BM25, rank fusion, evidence selection and extractive answering as the standard campus backend. It uses the existing browser ONNX MiniLM for dense scoring. The worker loads the model only for queries that require an embedding, keeps vectors in a compact Float32 buffer, and requests original PDFs only when opened. The campus profile uses its own conversation history key and shows the standard Smart Campus Assistant UI.
 
-On the 243 frozen cases, the browser matched the same-model FastAPI engine on answer text and ordered citations for all 173 answer cases. On 70 ranked cases it matched citation sets and status throughout. One ranked case reordered secondary results with identical page-and-section Recall@5. Against production PyTorch, the validation split's Recall@5 moved from 100% to 91.7%. The reference for practical exam duration moved from rank 2 to rank 6 under quantized inference. The final answer cited the same page and section. The production-quality holdout's Recall@5 remained 100%.
+On the 243 frozen cases against the private full corpus, the browser matched the same-model FastAPI engine on answer text and ordered citations for all 173 answer cases. On 70 ranked cases it matched citation sets and status throughout. One ranked case reordered secondary results with identical page-and-section Recall@5. Against production PyTorch, the validation split's Recall@5 moved from 100% to 91.7%. The reference for practical exam duration moved from rank 2 to rank 6 under quantized inference. The final answer cited the same page and section. The production-quality holdout's Recall@5 remained 100%. These measurements describe the private full corpus.
 
 Both engines passed 164 of 173 answer cases. Seven failures belong to the acquired-source suite, whose expected documents are outside the reviewed original directory. Two historical cases still expect abstention for branch queries that now have indexed handbook evidence. No benchmark expectations were edited.
 
 The validation artifact is 84.1 MB before HTTP compression, including 19.7 MB of PDFs fetched on demand. The compressed chunk and metadata index is 1.31 MB, and the normalized vectors are 10.06 MB. One Chromium smoke run measured 325 MB of renderer RSS with the model active. First answers can take tens of seconds. Browser timing depends on the device, network and cache state.
 
-Record permitted assets and confirmation of publication rights before changing the Pages workflow to this profile. Review the resulting public artifact for unexpected files and verify anonymous HTTPS, official or local PDF links, and benchmark parity. Update the README and About description to reflect the actual published scope at that point.
+Record permission before updating Pages to include PDFs or full-text material. Review the resulting artifact for unexpected files and verify anonymous HTTPS, citations and benchmark scope with each corpus change.

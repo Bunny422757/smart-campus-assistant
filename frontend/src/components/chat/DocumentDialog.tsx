@@ -51,7 +51,8 @@ export function SourceCard({ source, number }: { source: SourceDocument; number:
       {source.subject && <p className="mt-2 text-sm font-medium">{source.subject}</p>}
       {source.excerpt && <blockquote className="mt-3 whitespace-pre-line border-l-2 border-primary/30 pl-3 text-sm leading-6 text-foreground-secondary">{source.excerpt}</blockquote>}
       <div className="flex flex-wrap gap-x-4">
-        {source.document_id && (!source.source_url || source.page) && <PdfLink id={source.document_id} page={source.page} filename={source.filename} />}
+        {source.document_id && (!source.source_url || (source.page && import.meta.env.MODE !== "pages-campus"))
+          && <PdfLink id={source.document_id} page={source.page} filename={source.filename} />}
         <OfficialLink url={source.source_url} />
       </div>
     </article>
@@ -75,7 +76,7 @@ export function OfficialLink({ url }: { url?: string }) {
   return (
     <a className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
       href={link.href} target="_blank" rel="noopener noreferrer">
-      Official source <ExternalLink className="size-3.5" />
+      {link.pathname.toLowerCase().endsWith(".pdf") ? "Open official PDF" : "Official source"} <ExternalLink className="size-3.5" />
     </a>
   );
 }

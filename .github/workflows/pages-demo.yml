@@ -1,4 +1,4 @@
-name: Browser-only demo
+name: Campus facts on GitHub Pages
 
 on:
   push:
@@ -9,7 +9,10 @@ on:
       - "Dockerfile.render-free"
       - "backend/campus/**"
       - "backend/public_corpus.py"
-      - "deploy/export_pages_demo.py"
+      - "deploy/export_pages_campus.py"
+      - "deploy/pages-facts.json"
+      - "deploy/pages_facts.py"
+      - "deploy/pages_runtime.py"
       - "deploy/render_free_*.py"
       - "requirements-render-free.lock"
   workflow_dispatch:
@@ -32,27 +35,30 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Build and export the synthetic-only corpus and MiniLM assets
+      - name: Build the verified facts index and MiniLM assets
         run: |
-          docker build --platform linux/amd64 -f Dockerfile.render-free -t sca-pages-assets .
-          mkdir -p frontend/pages-public
-          docker run --rm --network none --user "$(id -u):$(id -g)" -e PYTHONPATH=/opt/sca \
-            --entrypoint python -v "$PWD/deploy/export_pages_demo.py:/tmp/export_pages_demo.py:ro" \
-            -v "$PWD/frontend/pages-public:/out" sca-pages-assets /tmp/export_pages_demo.py /out
-      - name: Build the browser demo
+          docker build --platform linux/amd64 -f Dockerfile.render-free --target demo-dependencies -t sca-pages-assets .
+          mkdir -p frontend/campus-pages-public
+          docker run --rm --user "$(id -u):$(id -g)" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 \
+            --entrypoint python -w /src -v "$PWD:/src:ro" \
+            -v "$PWD/frontend/campus-pages-public:/out" sca-pages-assets \
+            -m deploy.pages_facts build --facts /src/deploy/pages-facts.json --output /out
+      - name: Build the campus browser application
         working-directory: frontend
         run: |
           npm ci
           npm audit --audit-level=high
-          npm run build -- --mode pages
+          npm run build -- --mode pages-campus
+          test -z "$(find dist-pages-campus -type f \( -iname '*.pdf' -o -iname '*.db' \) -print -quit)"
+          test ! -e dist-pages-campus/synthetic
       - name: Test the browser build
         working-directory: frontend
         run: |
           npx playwright install --with-deps chromium firefox webkit
-          npx playwright test -c playwright.pages.config.ts
+          SCA_PAGES_OFFICIAL=1 npx playwright test -c playwright.pages.config.ts
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: frontend/dist-pages
+          path: frontend/dist-pages-campus
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build
