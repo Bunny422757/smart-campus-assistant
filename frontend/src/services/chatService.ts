@@ -16,7 +16,7 @@ export async function sendChatMessage(
   return data;
 }
 
-export function pdfUrl(documentId: string, page?: number) {
+export function pdfUrl(documentId: string, page?: number, _filename?: string) {
   const base = (apiClient.defaults.baseURL ?? "").replace(/\/$/, "");
   return `${base}/documents/${encodeURIComponent(documentId)}/pdf${page ? `#page=${page}` : ""}`;
 }

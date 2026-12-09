@@ -6,16 +6,19 @@ import path from "path";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const pages = mode === "pages";
+  const campus = mode === "pages-campus";
+  const pages = mode === "pages" || campus;
+  const publicDir = campus ? "campus-pages-public" : "pages-public";
   return {
     base: pages ? "/smart-campus-assistant/" : "/",
     ...(pages && {
-      publicDir: "pages-public",
-      build: { outDir: "dist-pages" },
+      publicDir,
+      build: { outDir: campus ? "dist-pages-campus" : "dist-pages" },
       worker: { format: "es" as const },
       define: {
-        "import.meta.env.VITE_SYNTHETIC_DEMO": JSON.stringify("1"),
+        "import.meta.env.VITE_SYNTHETIC_DEMO": JSON.stringify(campus ? "0" : "1"),
         "import.meta.env.VITE_BROWSER_DEMO": JSON.stringify("1"),
+        "import.meta.env.SCA_PAGES_LOCAL_REVIEW": JSON.stringify(campus && process.env.SCA_PAGES_LOCAL_REVIEW === "1" ? "1" : "0"),
       },
     }),
     plugins: [react(), tailwindcss(), pages && {
@@ -30,7 +33,16 @@ export default defineConfig(({ mode }) => {
           "ONNX Runtime Web (MIT):",
           readFileSync(path.join(import.meta.dirname, "pages-onnxruntime-LICENSE.txt"), "utf8"),
         ].join("\n\n");
-        this.emitFile({ type: "asset", fileName: "synthetic/NOTICE.txt", source: notice });
+        this.emitFile({ type: "asset", fileName: `${campus ? "campus" : "synthetic"}/NOTICE.txt`, source: notice });
+        if (campus) {
+          this.emitFile({ type: "asset", fileName: "python-runtime/LICENSE.txt",
+            source: "Pyodide 314.0.8 source: https://github.com/pyodide/pyodide/tree/314.0.8\n\n"
+              + readFileSync(path.join(import.meta.dirname, "pages-pyodide-LICENSE.txt"), "utf8") });
+          for (const file of ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"]) {
+            this.emitFile({ type: "asset", fileName: `python-runtime/${file}`,
+              source: readFileSync(path.join(import.meta.dirname, "node_modules/pyodide", file)) });
+          }
+        }
       },
     }],
     resolve: {

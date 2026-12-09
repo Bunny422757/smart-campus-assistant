@@ -7,14 +7,8 @@ from dataclasses import asdict, dataclass
 from io import BytesIO
 from pathlib import Path
 
-import pdfplumber
-
 from backend.metadata_contract import parse_roman_numeral
-from backend.acquisition.parse import approved_blocks
-from backend.acquisition.site import official_url
-from backend.acquisition.store import SUBDIR, manifest
-from backend.campus.programmes import EXTRACTION_VERSION, calendar_metadata, programme
-from pypdf.errors import PdfReadError
+from backend.campus.programmes import EXTRACTION_VERSION
 
 SCHEMA = 3
 CATEGORIES = {"placements": "Placements", "syllabus": "Syllabus", "regulations": "Regulations"}
@@ -87,6 +81,8 @@ def _lines(page) -> list[str]:
 
 
 def extract(payload: bytes, source: str, category: str):
+    import pdfplumber
+
     records: list[Chunk] = []
     warnings: list[str] = []
     with pdfplumber.open(BytesIO(payload)) as pdf:
@@ -174,6 +170,8 @@ def extract(payload: bytes, source: str, category: str):
 
 def _approved_chunks(payload, source, record):
     from backend.acquisition.classify import LABELS
+    from backend.acquisition.parse import approved_blocks
+    from backend.acquisition.site import official_url
 
     url = official_url(record["source_url"])
     return [Chunk(digest(f"{record['sha256']}:{page}:{heading}:{body}:{url}")[:24],
@@ -184,6 +182,13 @@ def _approved_chunks(payload, source, record):
 
 
 def inventory(root: Path, previous: dict) -> list[dict]:
+    import pdfplumber
+    from pypdf.errors import PdfReadError
+
+    from backend.acquisition.site import official_url
+    from backend.acquisition.store import SUBDIR, manifest
+    from backend.campus.programmes import calendar_metadata, programme
+
     rows = []
     primary = {}
     approved = {record["local_path"]: record for record in manifest(root)

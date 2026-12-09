@@ -76,5 +76,7 @@ chroma_db/
 /evaluation/fixtures/campus_*.json
 frontend/pages-public/
 frontend/dist-pages/
+frontend/dist-pages-campus/
+frontend/campus-pages-public/
 frontend/playwright-report/
 frontend/test-results/

@@ -151,6 +151,7 @@ def normalize_query(text):
 class CampusRetrieval:
     def __init__(self, index, *, candidates=18):
         self.index = index
+        self.dense_scores = getattr(index, "dense_scores", self._dense_scores)
         self.candidates = candidates
         self.courses = tuple(c for c in index.chunks if c.kind == "course")
         self.programme_courses = tuple({(c.branch, c.regulation, c.semester, c.code, c.subject): c
@@ -168,8 +169,8 @@ class CampusRetrieval:
         aliases["daa"] = "design and analysis of algorithms"
         self.aliases = tuple((alias, c.code) for c in self.courses for alias, title in aliases.items()
                              if c.subject.casefold() == title.casefold() and alias != c.subject.casefold())
-        self.vocabulary = tuple(sorted({word for c in index.chunks for word in tokens(c.search_text) if len(word) >= 5}))
         self.terms = tuple(Counter(tokens(chunk.search_text)) for chunk in index.chunks)
+        self.vocabulary = tuple(sorted({word for terms in self.terms for word in terms if len(word) >= 5}))
         self.postings = defaultdict(set)
         self.families = defaultdict(list)
         for i, chunk in enumerate(index.chunks):
@@ -430,6 +431,9 @@ class CampusRetrieval:
             return bool(re.search(r"\b(?:highest|top|maximum)\s+(?:reported\s+)?(?:placement\s+)?(?:package|salary|pay)\b", plan.text, re.I))
         return chunk.category in {"Syllabus", "Regulations"}
 
+    def _dense_scores(self, ids, query):
+        return self.index.vectors[ids] @ self.index.embed(query)
+
     def retrieve(self, plan: Plan, *, corrective=False, official_only=False, mode=None, diagnostics=None):
         started = perf_counter()
         mode = mode or self.mode
@@ -456,7 +460,7 @@ class CampusRetrieval:
             terms.update(match[0] for word in tuple(terms) if word not in self.vocabulary and len(word) >= 5
                          and (match := get_close_matches(word, self.vocabulary, n=1, cutoff=.83)))
             query = " ".join(sorted(terms))
-        dense = self.index.vectors[ids] @ self.index.embed(query) if mode != "bm25" else ()
+        dense = self.dense_scores(ids, query) if mode != "bm25" else ()
         avgdl = sum(self.terms[i].total() for i in ids) / len(ids)
         idf = {term: math.log(1 + (len(ids) - df + .5) / (df + .5))
                for term in terms if (df := sum(term in self.terms[i] for i in ids))}

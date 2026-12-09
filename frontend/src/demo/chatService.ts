@@ -2,11 +2,14 @@ import { ApiError } from "../api/apiError";
 import type { ChatRequest, ChatResponse } from "../types/chat";
 
 let worker: Worker | undefined;
+const campus = import.meta.env.MODE === "pages-campus";
 
 export function sendChatMessage({ signal, ...request }: ChatRequest & { signal?: AbortSignal }): Promise<ChatResponse> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const active = worker ??= new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
+    const active = worker ??= campus
+      ? new Worker(new URL("./campus.worker.ts", import.meta.url), { type: "module" })
+      : new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" });
     function finish() {
       clearTimeout(timeout);
       active.removeEventListener("message", receive);
@@ -40,7 +43,11 @@ export function sendChatMessage({ signal, ...request }: ChatRequest & { signal?:
   });
 }
 
-export function pdfUrl(id: string, page?: number) {
+export function pdfUrl(id: string, page?: number, filename?: string) {
   if (!/^[0-9a-f]{24}$/.test(id)) return "";
+  if (campus) {
+    if (!filename || /[/\\]/.test(filename) || !/\.pdf$/i.test(filename)) return "";
+    return `${import.meta.env.BASE_URL}campus/pdfs/${id}/${encodeURIComponent(filename)}${page ? `#page=${page}` : ""}`;
+  }
   return `${import.meta.env.BASE_URL}synthetic/${id}.pdf${page ? `#page=${page}` : ""}`;
 }

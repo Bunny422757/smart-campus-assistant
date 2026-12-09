@@ -8,10 +8,6 @@ from io import BytesIO
 import re
 from dataclasses import replace
 
-import pdfplumber
-from pypdf import PdfReader
-
-from backend.acquisition.validate import inspect_pdf
 from backend.metadata_contract import parse_roman_numeral
 
 BRANCH_NAMES = {
@@ -148,6 +144,11 @@ def _table_rows(grid):
 
 
 def programme(payload, source):
+    import pdfplumber
+    from pypdf import PdfReader
+
+    from backend.acquisition.validate import inspect_pdf
+
     from backend.campus.ingest import Chunk, SECTION, digest
 
     file = PdfReader(BytesIO(payload), strict=True)
@@ -295,6 +296,8 @@ def programme(payload, source):
 
 
 def calendar_metadata(payload):
+    from backend.acquisition.validate import inspect_pdf
+
     content, pages, _ = inspect_pdf(payload)
     body = clean(content)
     match = CALENDAR.search(body)

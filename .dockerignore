@@ -9,6 +9,8 @@
 **/dist
 **/dist-pages
 **/pages-public
+**/campus-pages-public
+**/dist-pages-campus
 **/playwright-report
 **/test-results
 **/__pycache__

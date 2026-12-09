@@ -51,17 +51,17 @@ export function SourceCard({ source, number }: { source: SourceDocument; number:
       {source.subject && <p className="mt-2 text-sm font-medium">{source.subject}</p>}
       {source.excerpt && <blockquote className="mt-3 whitespace-pre-line border-l-2 border-primary/30 pl-3 text-sm leading-6 text-foreground-secondary">{source.excerpt}</blockquote>}
       <div className="flex flex-wrap gap-x-4">
-        {source.document_id && (!source.source_url || source.page) && <PdfLink id={source.document_id} page={source.page} />}
+        {source.document_id && (!source.source_url || source.page) && <PdfLink id={source.document_id} page={source.page} filename={source.filename} />}
         <OfficialLink url={source.source_url} />
       </div>
     </article>
   );
 }
 
-export function PdfLink({ id, page }: { id: string; page?: number }) {
+export function PdfLink({ id, page, filename }: { id: string; page?: number; filename?: string }) {
   return (
     <a className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
-      href={pdfUrl(id, page)} target="_blank" rel="noopener noreferrer">
+      href={pdfUrl(id, page, filename)} target="_blank" rel="noopener noreferrer">
       Open PDF <ExternalLink className="size-3.5" />
     </a>
   );
