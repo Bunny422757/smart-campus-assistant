@@ -1,0 +1,69 @@
+name: Browser-only demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pages-demo.yml"
+      - "frontend/**"
+      - "Dockerfile.render-free"
+      - "backend/campus/**"
+      - "backend/public_corpus.py"
+      - "deploy/export_pages_demo.py"
+      - "deploy/render_free_*.py"
+      - "requirements-render-free.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-demo
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build and export the synthetic-only corpus and MiniLM assets
+        run: |
+          docker build --platform linux/amd64 -f Dockerfile.render-free -t sca-pages-assets .
+          mkdir -p frontend/pages-public
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e PYTHONPATH=/opt/sca \
+            --entrypoint python -v "$PWD/deploy/export_pages_demo.py:/tmp/export_pages_demo.py:ro" \
+            -v "$PWD/frontend/pages-public:/out" sca-pages-assets /tmp/export_pages_demo.py /out
+      - name: Build the browser demo
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run build -- --mode pages
+      - name: Test the browser build
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium firefox webkit
+          npx playwright test -c playwright.pages.config.ts
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend/dist-pages
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deployment

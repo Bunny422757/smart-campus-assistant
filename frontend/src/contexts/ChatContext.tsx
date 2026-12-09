@@ -45,8 +45,8 @@ interface ChatContextValue {
 
 const ChatContext = createContext<ChatContextValue | undefined>(undefined);
 
-const STORAGE_KEY = "sca-conversations";
-const ACTIVE_KEY = "sca-active-conversation";
+const STORAGE_KEY = import.meta.env.VITE_BROWSER_DEMO === "1" ? "sca-pages-conversations" : "sca-conversations";
+const ACTIVE_KEY = import.meta.env.VITE_BROWSER_DEMO === "1" ? "sca-pages-active-conversation" : "sca-active-conversation";
 const COLLAPSED_KEY = "sca-sidebar-collapsed";
 
 function loadConversations(): Conversation[] {

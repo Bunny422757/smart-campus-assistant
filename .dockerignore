@@ -7,6 +7,10 @@
 **/config.json
 **/node_modules
 **/dist
+**/dist-pages
+**/pages-public
+**/playwright-report
+**/test-results
 **/__pycache__
 **/.pytest_cache
 **/.npm-cache

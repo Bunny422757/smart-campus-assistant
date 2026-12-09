@@ -74,3 +74,7 @@ hf_cache/
 chroma_db/
 *.safetensors
 /evaluation/fixtures/campus_*.json
+frontend/pages-public/
+frontend/dist-pages/
+frontend/playwright-report/
+frontend/test-results/
