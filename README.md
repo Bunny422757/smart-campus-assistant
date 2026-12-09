@@ -46,6 +46,16 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 In a second terminal run `npm run dev --prefix frontend` and open [the local app](http://127.0.0.1:5173).
 
+## Tests and benchmarks
+
+Run the synthetic benchmark without an institutional corpus:
+
+```sh
+python evaluate_rag.py --fixture synthetic --output /tmp/sca-synthetic.json
+```
+
+Run the full backend suite with pytest and the authorized campus PDF and JSON fixtures in the paths expected by the tests. Keep campus benchmark fixtures and evaluation results local until cleared for publication. The [cleanup review](docs/repository-cleanup.md) records the validation runs and fixture requirements.
+
 ## Deploy
 
 See the [production runbook](docs/production-deployment.md) for Docker, an approved public corpus, readiness checks, hosting costs, and the gated GitHub Actions workflow.

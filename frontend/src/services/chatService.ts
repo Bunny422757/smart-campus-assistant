@@ -1,11 +1,5 @@
 import apiClient from "../api/axios";
-import type {
-  ChatRequest,
-  ChatResponse,
-  TimetableFiltersResponse,
-  ChatMessage,
-  LibraryDocument,
-} from "../types/chat";
+import type { ChatRequest, ChatResponse } from "../types/chat";
 
 /**
  * Send a chat message to the backend.
@@ -22,65 +16,7 @@ export async function sendChatMessage(
   return data;
 }
 
-export async function getDocuments(signal?: AbortSignal): Promise<LibraryDocument[]> {
-  const { data } = await apiClient.get<LibraryDocument[]>("/documents", { signal });
-  return data;
-}
-
 export function pdfUrl(documentId: string, page?: number) {
   const base = (apiClient.defaults.baseURL ?? "").replace(/\/$/, "");
   return `${base}/documents/${encodeURIComponent(documentId)}/pdf${page ? `#page=${page}` : ""}`;
-}
-
-/**
- * Fetch available timetable filter options (sections & semesters).
- *
- */
-export async function getTimetableFilters(): Promise<TimetableFiltersResponse> {
-  const { data } = await apiClient.get<TimetableFiltersResponse>(
-    "/metadata/timetable-filters",
-  );
-  return data;
-}
-
-/**
- * Clear the vector database.
- *
- * Requires the administrator X-Admin-Key header; it is not intended for the
- * normal student-facing frontend.
- */
-export async function clearDatabase(): Promise<{ message: string }> {
-  const { data } = await apiClient.post<{ message: string }>("/db/clear");
-  return data;
-}
-
-/**
- * Clear and rebuild the vector database.
- *
- * Requires the administrator X-Admin-Key header; it is not intended for the
- * normal student-facing frontend.
- */
-export async function rebuildDatabase(): Promise<{ message: string }> {
-  const { data } = await apiClient.post<{ message: string }>("/db/rebuild");
-  return data;
-}
-
-/**
- * Export chat history to PDF.
- *
- */
-export async function exportChatPdf(
-  history: ChatMessage[],
-): Promise<Blob> {
-  const { data } = await apiClient.post(
-    "/export/pdf",
-    {
-      messages: history.map((m) => ({
-        role: m.role,
-        content: m.content,
-      })),
-    },
-    { responseType: "blob" },
-  );
-  return data;
 }

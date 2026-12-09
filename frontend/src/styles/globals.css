@@ -154,11 +154,6 @@ button {
   scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
 
-.focus-ring {
-  outline: none;
-}
-
-.focus-ring:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
@@ -189,26 +184,6 @@ textarea:focus-visible {
   animation-delay: 0.4s;
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--color-muted) 25%,
-    rgba(255, 255, 255, 0.08) 50%,
-    var(--color-muted) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite ease-in-out;
-}
-
 .hide-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -216,32 +191,6 @@ textarea:focus-visible {
 
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
-}
-
-.premium-hero {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background:
-    linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(30, 41, 59, 0.78) 46%, rgba(96, 165, 250, 0.16)),
-    rgba(30, 41, 59, 0.72);
-  box-shadow: 0 28px 90px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(22px);
-}
-
-.premium-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(248, 250, 252, 0.18) 1px, transparent 1px);
-  background-size: 18px 18px;
-  mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
-  opacity: 0.32;
-}
-
-.premium-hero > * {
-  position: relative;
-  z-index: 1;
 }
 
 .markdown-content {

@@ -15,7 +15,6 @@ sca/
 vector_db_dir/
 chroma/
 *.db
-data/_acquisition/.lock
 
 # Environment files
 .env
@@ -58,3 +57,20 @@ Thumbs.db
 # Temporary files
 temp/
 tmp/
+
+# Local validation, model caches, and build artifacts
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.tsbuildinfo
+*.sqlite
+*.db-journal
+*.db-shm
+*.db-wal
+.huggingface/
+model_cache/
+hf_cache/
+chroma_db/
+*.safetensors
+/evaluation/fixtures/campus_*.json

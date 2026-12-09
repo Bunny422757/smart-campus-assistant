@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "dataset_version": "synthetic-v1",
+  "cases": [
+    {
+      "case_id": "tt-rank-2",
+      "question": "Which fictional lab is scheduled on Tuesday?",
+      "category": "Timetable",
+      "expected_sources": [{"id": "source:atlas-timetable", "grade": 3}],
+      "expected_chunks": [{"id": "chunk:tt-atlas-2", "grade": 3}],
+      "expected_page": 2,
+      "expected_section": "Tuesday",
+      "answerability": "answerable",
+      "expected_answer_facts": ["Atlas Lab"],
+      "difficulty": "easy",
+      "query_type": "paraphrase"
+    },
+    {
+      "case_id": "syllabus-graded",
+      "question": "What topics are in the fictional unit?",
+      "category": "Syllabus",
+      "expected_sources": [{"id": "source:birch-syllabus", "grade": 2}],
+      "expected_chunks": [
+        {"id": "chunk:syl-birch-main", "grade": 3},
+        {"id": "chunk:syl-birch-extra", "grade": 1}
+      ],
+      "expected_page": null,
+      "expected_section": "Unit I",
+      "answerability": "answerable",
+      "expected_answer_facts": ["Synthetic topic"],
+      "difficulty": "medium",
+      "query_type": "topic_lookup"
+    },
+    {
+      "case_id": "regulation-empty-retrieval",
+      "question": "What is the fictional attendance rule?",
+      "category": "Regulations",
+      "expected_sources": [{"id": "source:cobalt-rules", "grade": 3}],
+      "expected_chunks": [{"id": "chunk:reg-cobalt-attendance", "grade": 3}],
+      "expected_page": 1,
+      "expected_section": "Attendance",
+      "answerability": "answerable",
+      "expected_answer_facts": ["Synthetic minimum threshold"],
+      "difficulty": "easy",
+      "query_type": "exact_rule"
+    },
+    {
+      "case_id": "placement-rank-3",
+      "question": "Which fictional company has the sample placement?",
+      "category": "Placements",
+      "expected_sources": [{"id": "source:delta-placements", "grade": 3}],
+      "expected_chunks": [{"id": "chunk:place-delta-company", "grade": 3}],
+      "expected_page": 4,
+      "expected_section": null,
+      "answerability": "answerable",
+      "expected_answer_facts": ["Delta Works"],
+      "difficulty": "medium",
+      "query_type": "entity_lookup"
+    },
+    {
+      "case_id": "metadata-filter-miss",
+      "question": "Find a fictional timetable record excluded by a filter.",
+      "category": "Timetable",
+      "expected_sources": [{"id": "source:echo-timetable", "grade": 3}],
+      "expected_chunks": [{"id": "chunk:tt-echo-wednesday", "grade": 3}],
+      "expected_page": 3,
+      "expected_section": "Wednesday",
+      "answerability": "answerable",
+      "expected_answer_facts": ["Echo Lab"],
+      "difficulty": "hard",
+      "query_type": "metadata_filter_miss"
+    },
+    {
+      "case_id": "unanswerable-no-evidence",
+      "question": "What is the fictional underwater campus shuttle route?",
+      "category": "Placements",
+      "expected_sources": [],
+      "expected_chunks": [],
+      "expected_page": null,
+      "expected_section": null,
+      "answerability": "unanswerable",
+      "expected_answer_facts": [],
+      "difficulty": "easy",
+      "query_type": "unanswerable"
+    },
+    {
+      "case_id": "unjudged-example",
+      "question": "A synthetic example intentionally lacking relevance judgments.",
+      "category": "Regulations",
+      "expected_sources": null,
+      "expected_chunks": null,
+      "expected_page": null,
+      "expected_section": null,
+      "answerability": "unanswerable",
+      "expected_answer_facts": [],
+      "difficulty": "easy",
+      "query_type": "unjudged"
+    }
+  ]
+}

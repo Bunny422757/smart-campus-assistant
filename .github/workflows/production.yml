@@ -28,8 +28,9 @@ jobs:
         run: |
           docker run --rm --user "$(id -u):$(id -g)" \
             -e HOME=/tmp --entrypoint sh \
-            -v "$PWD/tests:/opt/sca/tests:ro" sca-ci -c \
-            'pip install --target /tmp/checks pytest httpx && PYTHONPATH=/tmp/checks:/opt/sca python -m pytest -q tests/test_public_deployment.py tests/test_auth.py tests/test_api_error_contract.py tests/test_request_body_limits.py tests/test_chat_protection.py'
+            -v "$PWD/tests:/opt/sca/tests:ro" \
+            -v "$PWD/frontend/src:/opt/sca/frontend/src:ro" sca-ci -c \
+            'pip install --target /tmp/checks pytest httpx packaging==24.2 && PYTHONPATH=/tmp/checks:/opt/sca python -m pytest -q -p no:cacheprovider tests/test_public_deployment.py tests/test_auth.py tests/test_api_error_contract.py tests/test_request_body_limits.py tests/test_chat_protection.py'
       - name: Run isolated production smoke test
         run: |
           set -eu

@@ -54,38 +54,3 @@ export interface ChatResponse {
   category?: CategoryValue;
   sources: SourceDocument[];
 }
-
-export interface LibraryDocument {
-  id: string;
-  filename: string;
-  source?: string;
-  category: string | null;
-  categories?: string[];
-  status: string;
-  pages: number;
-  chunk_count: number;
-  warnings: string[];
-  source_url?: string;
-  format?: "pdf" | "json";
-}
-
-/** Response from the /metadata/timetable-filters endpoint. */
-export interface TimetableFiltersResponse {
-  sections: string[];
-  semesters: string[];
-}
-
-/** Sidebar info card data structure. */
-export interface InfoCardData {
-  title: string;
-  items?: string[];
-  description?: string;
-}
-
-/** Suggestion card data for the welcome screen. */
-export interface SuggestionItem {
-  icon: string;
-  title: string;
-  query: string;
-}
-
