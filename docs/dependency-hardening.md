@@ -1,0 +1,30 @@
+# Production Python dependency hardening
+
+Baseline is commit 4053a71ed2921c1b5cc9feefd38928ec33d8b23b and its locally built Linux x86-64 runtime image. The findings refer to installed Python distributions in the filesystem visible to the running container.
+
+## Runtime and development dependencies
+
+The public entry point loads the SQLite snapshot, MiniLM encoder, lexical retrieval, extractive answering, citation routes, and PDF export. The shared API imported Chroma and the legacy router at startup even though these were unnecessary for that path. Their imports now occur only when a legacy store or router is used. The public image omits their dependencies and the top-level legacy router, prompts, handlers, and vectorization CLI. The full local Chroma and pointer workflows remain available via requirements-legacy.txt. Keep that optional environment local and operate it only with trusted input.
+
+The production image installs hash-locked binary wheels for CPython 3.11 on Linux x86-64. The Dockerfile pins the Python base manifest and removes its redundant global packaging tools. The image uses the CPU-only PyTorch wheel. Sentence Transformers stays at 5.7.0, and the MiniLM model and revision are unchanged. Transformers 5.10.1 was selected after checking its dependencies and release metadata. The PyPDF2 reader in the legacy CLI now uses maintained pypdf. PDF exports use fpdf2 and retain multi-message text and page flow. The shared API still installs the Groq exception types to retain its error contract. The public entry point clears the Groq credential and uses the local answer path.
+
+To refresh the lock, resolve requirements.txt and the pinned official PyTorch CPU wheel together with pip --dry-run --ignore-installed --only-binary=:all: --report on CPython 3.11 Linux x86-64. Use the resolver report's wheel SHA-256 values, pin the packaging tool version, and rebuild with --require-hashes. Test the public target separately from the optional development environment.
+
+## Disposition of the original findings
+
+- ChromaDB, LangChain Core, LangChain Text Splitters, and LangSmith are absent from the public image. Their prior findings therefore do not apply to this container. The legacy development environment still installs these packages and retains its original exposure. It also retains Transformers 4.46.3 because Chroma 0.5.23 requires the older Tokenizers series. Those versions are isolated from the production lock.
+- The Linux full-suite pass required an existing pointer-path portability correction. Only Windows hosts add the historical Windows backup roots to the protected-root defaults. Project and configured roots remain protected on all platforms.
+- The PyPDF2 distribution is absent from both dependency specifications. PDF parsing uses pypdf 7.3.1.
+- The runtime uses PyTorch 2.13.0+cpu, Transformers 5.10.1, Filelock 4.3.0, and Setuptools 84.1.0. The affected versions reported for the previous image were replaced. The legacy development environment may resolve some transitive packages differently.
+- The runtime's model snapshot is pinned, uses safetensors, and is loaded offline. Public requests do not select model artifacts, upload PDFs, or invoke dependency installation. These controls limit exposure independently of package remediation.
+
+The Python audit compares installed distribution versions to the public PyPI and OSV advisory databases. The original [ChromaDB](https://osv.dev/vulnerability/GHSA-36p7-vc44-83pf) and [PyPDF2](https://osv.dev/vulnerability/GHSA-4vvm-4w3v-6mr8) findings illustrate package removal and migration, respectively. It does not assess Debian packages, the frontend, source-level vulnerabilities, or undisclosed issues. The npm audit is a separate check. Public deployment still requires signed-off redistribution permissions for the intended campus corpus.
+
+## Measured validation
+
+- The installed image inventory matched all 67 lock entries, down from 126 runtime distributions in the baseline. PyPI and OSV found zero active matches in the installed production set, compared with 115 PyPI matches across nine packages in the baseline. The global Python prefix in the rebuilt runtime reported no installed distributions. pip check passed.
+- All 243 campus benchmark cases kept the same answers, evidence rankings, and citation results after excluding timing fields. The historical split remained 125/133, covering seven unavailable sources and one outdated abstention expectation. The expanded corpus update set stayed 16/16, and the final holdout stayed 8/8 with full citation coverage. The seven synthetic fixture outcomes also matched.
+- The full Linux backend suite with the optional legacy requirements and authorized local fixtures had 343 passes, one Windows-specific skip, and 230 passing subtests. It included legacy PDF extraction and active-content rejection with pypdf.
+- The frontend production build and npm production advisory audit passed. The public Linux API suite had 54 passes and one intentional skip for the optional legacy router test. The synthetic Docker smoke test passed readiness, concurrent chat, follow-up, citation PDF preview, multi-message PDF export, and private-route exclusions. The original campus citation PDF matched the expected bytes in loopback tests against both images.
+- Docker-reported image size fell from 586.57 MB to 550.05 MB. In a back-to-back loopback run on the same local corpus, readiness took 40.39 s and 30.90 s, respectively. Resident process memory after the workload was 592.9 MiB and 615.8 MiB. Median chat response time over 32 requests was 46.17 ms and 43.27 ms, and p95 was 93.79 ms and 75.61 ms.
+- In the offline 31-case held-out retrieval run, median latency was 6.85 ms for the baseline and 14.05 ms for the hardened image. p95 was 45.33 ms and 46.03 ms. A separate back-to-back run of the same 31-case suite measured 7.31/36.13 ms and 6.26/32.22 ms median/p95. The eight-case final holdout went from 2.16/2.82 ms median/p95 to 2.02/2.48 ms. Timings come from one local Docker host and vary by query and system load.

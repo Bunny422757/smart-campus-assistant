@@ -1,7 +1,9 @@
 from hashlib import sha256
+from io import BytesIO
 import json
 
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 import pytest
 
 from backend.public_app import RateLimit, create_public_app
@@ -66,3 +68,13 @@ def test_public_surface_blocks_maintenance_and_debug(monkeypatch, tmp_path):
         headers = {"Origin": "https://frontend.example", "Access-Control-Request-Method": "POST"}
         assert client.options("/api/chat", headers=headers).headers["access-control-allow-origin"] == headers["Origin"]
         assert client.options("/api/db/rebuild", headers=headers).status_code == 404
+
+        export = client.post("/api/export/pdf", json={"messages": [
+            {"role": "user", "content": "What is the documented policy?"},
+            {"role": "assistant", "content": "Check the cited section. " * 50},
+        ]})
+        assert export.status_code == 200
+        assert export.headers["content-type"] == "application/pdf"
+        text = " ".join(page.extract_text() for page in PdfReader(BytesIO(export.content)).pages)
+        assert "What is the documented policy?" in text
+        assert " ".join(text.split()).count("Check the cited section.") == 50

@@ -373,24 +373,22 @@ def create_app(
             raise HTTPException(status_code=422, detail={"code": "pdf_message_limit_exceeded"})
         if sum(len(message.content) for message in request.messages) > app_settings.max_pdf_total_chars:
             raise HTTPException(status_code=422, detail={"code": "pdf_total_text_limit_exceeded"})
-        from fpdf import FPDF
+        from fpdf import FPDF, XPos, YPos
 
         pdf = FPDF()
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
-        pdf.set_font("Arial", "B", 15)
-        pdf.cell(0, 10, "GRIET Smart Campus Assistant - Chat History", ln=True, align="C")
+        pdf.set_font("Helvetica", "B", 15)
+        pdf.cell(0, 10, "GRIET Smart Campus Assistant - Chat History", new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="C")
         pdf.ln(4)
         for message in request.messages:
-            pdf.set_font("Arial", "B", 11)
-            pdf.cell(0, 7, message.role.title(), ln=True)
-            pdf.set_font("Arial", "", 10)
+            pdf.set_font("Helvetica", "B", 11)
+            pdf.cell(0, 7, message.role.title(), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.set_font("Helvetica", "", 10)
             safe_content = re.sub(r"[^\x00-\xff]", "?", message.content)
-            pdf.multi_cell(0, 6, safe_content)
+            pdf.multi_cell(0, 6, safe_content, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.ln(3)
-        data = pdf.output(dest="S")
-        if isinstance(data, str):
-            data = data.encode("latin-1")
+        data = pdf.output()
         return Response(content=bytes(data), media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=campus-chat.pdf"})
 
     return application

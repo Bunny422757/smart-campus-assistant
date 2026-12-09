@@ -276,8 +276,6 @@ def _pointer_runtime_factory(settings: Settings, factories: Mapping[str, Callabl
         metadata_schema_version=settings.pointer_metadata_schema_version,
         active_database_path=settings.chroma_directory,
         protected_roots=(PROJECT_ROOT,),
-        backup_root=Path(r"C:\SCA-Backups\chroma"),
-        restoration_rehearsal_root=Path(r"C:\SCA-Restore-Rehearsal"),
     )
 
     def resolve():
@@ -286,8 +284,6 @@ def _pointer_runtime_factory(settings: Settings, factories: Mapping[str, Callabl
             resolution_requirements,
             protected_roots=(PROJECT_ROOT,),
             active_database_path=settings.chroma_directory,
-            backup_root=Path(r"C:\SCA-Backups\chroma"),
-            restoration_rehearsal_root=Path(r"C:\SCA-Restore-Rehearsal"),
         )
         state["ready"] = result.readiness.pointer_resolution_ready
         if result.descriptor is None:
@@ -397,12 +393,11 @@ def create_runtime_provider(settings: Settings, *, legacy_vector_provider=None, 
     if settings.index_mode == "legacy":
         if legacy_vector_provider is None:
             legacy_vector_provider = VectorStoreProvider(settings)
-        from router import DynamicRouterChain
 
-        return LegacyRuntimeProvider(
-            settings,
-            legacy_vector_provider,
-            lambda store: DynamicRouterChain(
+        def legacy_router(store):
+            from router import DynamicRouterChain
+
+            return DynamicRouterChain(
                 store,
                 settings.college_name,
                 settings.college_short,
@@ -412,8 +407,9 @@ def create_runtime_provider(settings: Settings, *, legacy_vector_provider=None, 
                 groq_connect_timeout_seconds=settings.groq_connect_timeout_seconds,
                 groq_read_timeout_seconds=settings.groq_read_timeout_seconds,
                 groq_max_retries=settings.groq_max_retries,
-            ),
-        )
+            )
+
+        return LegacyRuntimeProvider(settings, legacy_vector_provider, legacy_router)
     if settings.pointer_configuration_failure is not None:
         category = settings.pointer_configuration_failure
 

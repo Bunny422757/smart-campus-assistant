@@ -28,6 +28,10 @@ LEGACY_CATEGORY_DOC_TYPES = {
 }
 # Kept for router compatibility; v2 policy lookup is derived from the contract.
 CATEGORY_DOC_TYPES = LEGACY_CATEGORY_DOC_TYPES
+NOT_FOUND_TEMPLATE = (
+    "This information is not available in the campus documents currently uploaded. "
+    "Please contact the {college_short} administration for further details."
+)
 _ALMANAC_KEYWORDS = re.compile(r'\b(exam|holiday|intern|assessment|event|almanac|fest|convocation|calendar|vacation|break)\b', re.I)
 _SUBJECT_STOPWORDS = {'what','how','many','the','for','is','in','of','and','tell','me','about','unit','units','syllabus','subject','topics','topic','course','code','credits','textbooks','books','references','outcomes','prerequisites','semester','year','list','give','show','are','does','do','can','which','where','when','who','whom','has','have','had','will','would','could','should','get','name','names','with','from','this','that','these','those','all','any','each','every','full','complete','entire'}
 _ROMAN_OR_ORDINAL = re.compile(r"^(VIII|VII|VI|IV|V|III|II|I|[1-8](?:st|nd|rd|th)?)$", re.I)

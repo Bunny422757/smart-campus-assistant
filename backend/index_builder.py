@@ -17,10 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Sequence
 
-from backend.config import PROJECT_ROOT, get_settings
+from backend.config import get_settings
+from backend.generation_pointer import DEFAULT_PROTECTED_ROOTS
 
-BACKUP_ROOT = Path(r"C:\SCA-Backups\chroma")
-REHEARSAL_ROOT = Path(r"C:\SCA-Restore-Rehearsal")
 DEFAULT_COLLECTION = "campus_documents_v3"
 MANIFEST_NAME = "manifest.json"
 MANIFEST_SCHEMA_VERSION = 2
@@ -176,7 +175,7 @@ def validate_staging_target(
         except Exception as exc:
             raise StagingTargetError("The active database path could not be resolved.") from exc
     if protected_roots is None:
-        protected_roots = (PROJECT_ROOT, BACKUP_ROOT, REHEARSAL_ROOT)
+        protected_roots = DEFAULT_PROTECTED_ROOTS
     try:
         target = _canonical_path(staging_target, require_existing_parent=True)
         active = _canonical_path(active_path)
@@ -665,7 +664,7 @@ def _check_generation_path(
         except Exception as exc:
             raise StagingTargetError("The active database path could not be resolved.") from exc
     if protected_roots is None:
-        protected_roots = (PROJECT_ROOT, BACKUP_ROOT, REHEARSAL_ROOT)
+        protected_roots = DEFAULT_PROTECTED_ROOTS
     path = _canonical_path(generation_path)
     active = _canonical_path(active_path)
     protected = [_canonical_path(root) for root in protected_roots]

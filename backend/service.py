@@ -5,21 +5,24 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from typing import TYPE_CHECKING
 
 from backend.config import Settings
 from backend.campus.ingest import digest
 from backend.campus.runtime import CampusKnowledge
 from backend.schemas import ChatRequest, SourceDocument
-from backend.vector_store import VectorStoreProvider
-from router import CATEGORY_DOC_TYPES, DynamicRouterChain
+from backend.retrieval import CATEGORY_DOC_TYPES, NOT_FOUND_TEMPLATE
 from utils.regex_patterns import SUBJECT_ALIASES
+
+if TYPE_CHECKING:
+    from router import DynamicRouterChain
 
 logger = logging.getLogger(__name__)
 OFF_TOPIC = re.compile(r"\b(stock market|cryptocurrency|bitcoin|movie review|recipe|cook|political party|election results|dating advice|relationship)\b", re.I)
 
 
 class CampusChatService:
-    NOT_FOUND = DynamicRouterChain.NOT_FOUND_TEMPLATE.format(college_short="GRIET")
+    NOT_FOUND = NOT_FOUND_TEMPLATE.format(college_short="GRIET")
 
     def __init__(self, settings: Settings, vector_store: object):
         self.settings = settings
@@ -88,6 +91,8 @@ class CampusChatService:
             # Compatibility for direct service construction in older callers/tests.
             with self._lock:
                 if self._router is None:
+                    from router import DynamicRouterChain
+
                     self._router = DynamicRouterChain(
                         self.vector_store.get(),
                         self.settings.college_name,

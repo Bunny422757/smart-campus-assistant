@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-import chromadb
-from chromadb.config import Settings as ChromaSettings
-from langchain_chroma import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
+from typing import TYPE_CHECKING
 
 from backend.config import Settings
 from backend.observability import structured_event
+
+
+if TYPE_CHECKING:
+    from langchain_chroma import Chroma
 
 
 class VectorStoreUnavailable(RuntimeError):
@@ -22,12 +23,24 @@ class VectorStoreProvider:
         self.settings = settings
         self._store: Chroma | None = None
 
+    def _client(self):
+        import chromadb
+        from chromadb.config import Settings as ChromaSettings
+
+        return chromadb.PersistentClient(
+            path=str(self.settings.chroma_directory),
+            settings=ChromaSettings(anonymized_telemetry=False),
+        )
+
     def get(self) -> Chroma:
         if self._store is not None:
             return self._store
         if not self.settings.vector_db_exists:
             raise VectorStoreUnavailable("Vector database is missing. Run `python vectorize_documents.py` first.")
         try:
+            from langchain_chroma import Chroma
+            from langchain_huggingface import HuggingFaceEmbeddings
+
             # The index and query embeddings must be the same model. Prefer the
             # local Hugging Face cache so normal API requests never depend on an
             # outbound model download (or fail due to a corporate TLS proxy).
@@ -35,10 +48,7 @@ class VectorStoreProvider:
                 model_name=self.settings.embedding_model,
                 model_kwargs={"local_files_only": True},
             )
-            client = chromadb.PersistentClient(
-                path=str(self.settings.chroma_directory),
-                settings=ChromaSettings(anonymized_telemetry=False),
-            )
+            client = self._client()
             collection = client.get_collection(self.settings.chroma_collection)
             if collection.count() == 0:
                 raise VectorStoreUnavailable("Vector database collection is empty. Run `python vectorize_documents.py` first.")
@@ -55,10 +65,7 @@ class VectorStoreProvider:
         try:
             if not self.settings.vector_db_exists:
                 raise VectorStoreUnavailable("Vector database is missing. Run `python vectorize_documents.py` first.")
-            client = chromadb.PersistentClient(
-                path=str(self.settings.chroma_directory),
-                settings=ChromaSettings(anonymized_telemetry=False),
-            )
+            client = self._client()
             collection = client.get_collection(self.settings.chroma_collection)
             return True, collection.count(), None
         except (VectorStoreUnavailable, Exception) as exc:
@@ -79,10 +86,7 @@ class VectorStoreProvider:
 
     def clear(self) -> None:
         """Delete only the configured collection, never the entire directory."""
-        client = chromadb.PersistentClient(
-            path=str(self.settings.chroma_directory),
-            settings=ChromaSettings(anonymized_telemetry=False),
-        )
+        client = self._client()
         try:
             client.delete_collection(self.settings.chroma_collection)
         except ValueError:

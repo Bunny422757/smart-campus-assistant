@@ -16,16 +16,13 @@ from prompts.placement_prompt import PLACEMENT_RULES
 from handlers.syllabus_handler import try_syllabus_direct_answer
 from handlers.timetable_handler import try_timetable_direct_answer
 from handlers.regulation_handler import try_regulation_direct_answer
-from backend.retrieval import CATEGORY_DOC_TYPES, SharedRetrieval
+from backend.retrieval import CATEGORY_DOC_TYPES, NOT_FOUND_TEMPLATE, SharedRetrieval
 
 
 # ──────────────────────────────────────────────
 class DynamicRouterChain:
     # Canonical not-found response (used everywhere — do NOT change the wording)
-    NOT_FOUND_TEMPLATE = (
-        "This information is not available in the campus documents currently uploaded. "
-        "Please contact the {college_short} administration for further details."
-    )
+    NOT_FOUND_TEMPLATE = NOT_FOUND_TEMPLATE
 
     def __init__(
         self,

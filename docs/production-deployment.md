@@ -11,9 +11,11 @@ The public build expects a separate `deploy/corpus/data/` directory and `deploy/
 Build and test on loopback:
 
 ```sh
-docker build --target release -t sca-release .
+docker build --platform linux/amd64 --target release -t sca-release .
 docker run --rm -p 127.0.0.1:7860:7860 sca-release
 ```
+
+The container uses `requirements-production.lock`, a hash-locked set of CPython 3.11 Linux x86-64 wheels, including the PyTorch CPU wheel. Update the lock and run the corpus benchmarks together. The optional local Chroma and pointer dependencies in `requirements-legacy.txt` are outside this image.
 
 The release build verifies the PDF allowlist, prepares SQLite, and caches the pinned MiniLM model. The public process loads the existing SQLite snapshot on startup. With the `runtime` target, mount an approved corpus at `/opt/sca/corpus:ro` and a trusted writable volume at `/var/lib/sca`. Set `SCA_BUILD_PUBLIC_INDEX=1` to initialize that volume on first use. The index build is locked and an unchanged snapshot is reused. Do not mount the original project data or its local SQLite volume into a public container.
 

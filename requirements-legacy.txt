@@ -1,0 +1,11 @@
+# Optional Chroma, pointer-generation, and Groq router support for local development.
+-r requirements-common.txt
+# Chroma 0.5 requires the older Tokenizers series. Keep this stack isolated.
+sentence-transformers==5.7.0
+transformers==4.46.3
+chromadb==0.5.23
+langchain-core>=0.2.43,<0.3
+langchain-text-splitters==0.2.4
+langchain-chroma==0.1.3
+langchain-huggingface==0.0.3
+langchain-groq==0.1.9

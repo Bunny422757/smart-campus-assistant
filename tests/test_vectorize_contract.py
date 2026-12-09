@@ -15,6 +15,25 @@ from backend.index_builder import build_staging_index
 
 
 class VectorizeBuilderContractTests(unittest.TestCase):
+    def test_legacy_placement_reader_preserves_text_from_both_pdf_pages(self):
+        from fpdf import FPDF
+
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "placements" / "sample.pdf"
+            target.parent.mkdir()
+            pdf = FPDF()
+            pdf.set_font("Helvetica", size=11)
+            for label in ("Placement introduction", "Recruitment summary"):
+                pdf.add_page()
+                pdf.multi_cell(0, 7, (label + " for this synthetic fixture. ") * 6)
+            pdf.output(str(target))
+
+            documents, _ = vectorize_documents.load_pdf_documents(temporary)
+            self.assertEqual(len(documents), 1)
+            content = " ".join(documents[0].page_content.split())
+            self.assertIn("Placement introduction", content)
+            self.assertIn("Recruitment summary", content)
+
     def test_main_blocks_v2_before_any_persistence_even_with_mocked_builder(self):
         with (
             patch.object(vectorize_documents, "validate_staging_target") as validate,

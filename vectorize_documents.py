@@ -11,7 +11,7 @@ import os
 import re
 import traceback
 from backend.acquisition import managed_path
-from PyPDF2 import PdfReader
+from pypdf import PdfReader
 import pdfplumber
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from backend.ingestion_metadata import make_document
@@ -1520,7 +1520,7 @@ def load_pdf_documents(directory, outcome_tracker=None):
     """Load and extract text from PDF files, recursively scanning all subfolders.
 
     - Timetable/schedule PDFs → multi-region extraction via pdfplumber
-    - All other PDFs → standard text extraction via PyPDF2
+    - All other PDFs → standard text extraction via pypdf
 
     Returns: (regular_documents, timetable_chunks)
       - regular_documents: need generic text splitting
@@ -1614,7 +1614,7 @@ def load_pdf_documents(directory, outcome_tracker=None):
                     outcome_tracker.record(rel_path, classification=doc_type, status="processed" if n else "skipped", outcome_code="processed" if n else "no_chunks_after_filter", chunks_before_filter=n, chunks_filtered=0, chunks_indexed=n)
                 print(f"  [OK] Extracted {len(chunks)} semantic chunks from {rel_path}")
             else:
-                # Standard text extraction with PyPDF2
+                # Standard text extraction with pypdf
                 reader = PdfReader(full_path)
                 full_text = ""
 

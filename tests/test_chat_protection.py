@@ -4,6 +4,7 @@ import asyncio
 import os
 import threading
 import unittest
+from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -259,6 +260,7 @@ class ProviderTimeoutConfigurationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SCA_GROQ_MAX_RETRIES must be 0"):
                 get_settings()
 
+    @unittest.skipUnless(find_spec("langchain_groq"), "optional legacy router dependencies")
     def test_dynamic_router_passes_explicit_supported_timeout_and_no_retries(self):
         from router import DynamicRouterChain
 

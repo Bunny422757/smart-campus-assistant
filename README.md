@@ -54,11 +54,13 @@ Run the synthetic benchmark without an institutional corpus:
 python evaluate_rag.py --fixture synthetic --output /tmp/sca-synthetic.json
 ```
 
-Run the full backend suite with pytest and the authorized campus PDF and JSON fixtures in the paths expected by the tests. Keep campus benchmark fixtures and evaluation results local until cleared for publication. The [cleanup review](docs/repository-cleanup.md) records the validation runs and fixture requirements.
+The default installation supports the SQLite campus assistant. For the legacy Chroma and pointer workflows, install `python -m pip install -r requirements-legacy.txt` in an isolated development environment. Those packages are excluded from the public image.
+
+Run the full backend suite with the optional legacy requirements, pytest, and the authorized campus PDF and JSON fixtures in the paths expected by the tests. Keep campus benchmark fixtures and evaluation results local until cleared for publication. The [cleanup review](docs/repository-cleanup.md) records the validation runs and fixture requirements.
 
 ## Deploy
 
-See the [production runbook](docs/production-deployment.md) for Docker, an approved public corpus, readiness checks, hosting costs, and the gated GitHub Actions workflow.
+See the [production runbook](docs/production-deployment.md) for Docker, an approved public corpus, readiness checks, hosting costs, and the gated GitHub Actions workflow. The [dependency hardening report](docs/dependency-hardening.md) records the production lock, advisory dispositions, and validation.
 
 ## Known limitations
 

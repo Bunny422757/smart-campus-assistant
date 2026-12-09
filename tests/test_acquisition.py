@@ -89,13 +89,17 @@ def test_dry_run_discovers_public_files_without_downloading_them():
 def test_pdf_validation_rejects_error_pages_corrupt_and_active_files():
     from io import BytesIO
     from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, TextStringObject
 
     for payload in (b"<html>Access denied</html>", b"%PDF-1.7\nbroken"):
         with pytest.raises(ValueError):
             inspect_pdf(payload)
     writer = PdfWriter()
     writer.add_blank_page(width=100, height=100)
-    writer.add_js("void 0;")
+    writer.root_object[NameObject("/OpenAction")] = DictionaryObject({
+        NameObject("/S"): NameObject("/JavaScript"),
+        NameObject("/JS"): TextStringObject("void 0;"),
+    })
     stream = BytesIO()
     writer.write(stream)
     with pytest.raises(ValueError, match="unsupported active"):

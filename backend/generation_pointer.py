@@ -34,9 +34,9 @@ _MODULE_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROTECTED_ROOTS = (
     _MODULE_ROOT,
     _MODULE_ROOT / "vector_db_dir",
-    Path(r"C:\SCA-Backups\chroma"),
-    Path(r"C:\SCA-Restore-Rehearsal"),
 )
+if os.name == "nt":
+    DEFAULT_PROTECTED_ROOTS += (Path(r"C:\SCA-Backups\chroma"), Path(r"C:\SCA-Restore-Rehearsal"))
 
 
 class GenerationPointerError(ValueError):

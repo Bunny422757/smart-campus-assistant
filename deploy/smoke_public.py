@@ -54,4 +54,9 @@ code, data = request(f"/api/documents/{source['document_id']}/pdf")
 assert source["page"] == 1 and code == 200 and data.startswith(b"%PDF-")
 status, data = request("/api/chat", {"message": "And in the same year?", "history": [query["message"]]})
 assert status == 200 and sys.argv[2] in json.loads(data)["response"]
-print("Frontend, health, scoped chat, concurrent requests, follow-up, PDF citation and private-route exclusions passed.")
+status, data = request("/api/export/pdf", {"messages": [
+    {"role": "user", "content": "Campus chat export test."},
+    {"role": "assistant", "content": "The export includes both messages."},
+]})
+assert status == 200 and data.startswith(b"%PDF-")
+print("Frontend, health, scoped chat, concurrent requests, follow-up, PDF citation, PDF export and private-route exclusions passed.")

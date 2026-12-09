@@ -7,20 +7,19 @@ RUN --mount=type=cache,target=/root/.npm --mount=type=secret,id=local_ca \
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.11-slim-bookworm AS dependencies
+FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS dependencies
 ENV VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
 RUN python -m venv /opt/venv
-COPY requirements.txt /tmp/requirements.txt
+COPY requirements-production.lock /tmp/requirements-production.lock
 RUN --mount=type=cache,target=/root/.cache/pip --mount=type=secret,id=local_ca \
     if [ -f /run/secrets/local_ca ]; then \
       cat /etc/ssl/certs/ca-certificates.crt /run/secrets/local_ca > /tmp/sca-trust.pem; \
       export PIP_CERT=/tmp/sca-trust.pem; \
     fi; \
-    pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.7.1' \
-    && pip install -r /tmp/requirements.txt \
+    python -m pip install --upgrade --require-hashes --only-binary=:all: -r /tmp/requirements-production.lock \
     && pip check && rm -f /tmp/sca-trust.pem
 
-FROM python:3.11-slim-bookworm AS runtime
+FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS runtime
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     SCA_ENVIRONMENT=production SCA_AUTH_MODE=required SCA_DATA_FIRST=1 SCA_INDEX_MODE=legacy \
     SCA_FRONTEND_DIR=/opt/sca/frontend SCA_DATA_DIR=/opt/sca/corpus/data \
@@ -28,17 +27,15 @@ ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     HF_HOME=/opt/sca/models SCA_BIND_HOST=0.0.0.0 PORT=7860 \
     SCA_MAX_REQUEST_BODY_BYTES=262144 SCA_PDF_MAX_TOTAL_CHARS=120000 \
     OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false HF_HUB_DISABLE_TELEMETRY=1 CORS_ORIGINS=""
-RUN groupadd --gid 10001 campus && useradd --uid 10001 --gid 10001 --no-create-home campus \
+RUN /usr/local/bin/python -m pip --disable-pip-version-check uninstall -y packaging setuptools wheel pip \
+    && groupadd --gid 10001 campus && useradd --uid 10001 --gid 10001 --no-create-home campus \
     && mkdir -p /opt/sca/models /var/lib/sca /opt/sca/corpus/data \
     && chown -R campus:campus /opt/sca/models /var/lib/sca /opt/sca/corpus
 WORKDIR /opt/sca
 COPY --from=dependencies /opt/venv /opt/venv
 COPY --from=frontend /build/dist /opt/sca/frontend
 COPY backend backend
-COPY handlers handlers
 COPY utils utils
-COPY prompts prompts
-COPY router.py vectorize_documents.py ./
 USER 10001:10001
 RUN --mount=type=secret,id=local_ca,uid=10001 \
     if [ -f /run/secrets/local_ca ]; then \
