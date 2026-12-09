@@ -26,23 +26,26 @@ jobs:
       - run: docker build --platform linux/amd64 --target runtime -t sca-ci .
       - name: Check runtime dependency isolation
         run: |
-          docker run --rm --entrypoint python sca-ci -c 'from importlib.util import find_spec; assert all(find_spec(p) is None for p in ("chromadb", "langchain_core", "langsmith", "PyPDF2", "router")); import backend.public_app'
+          docker run --rm --entrypoint python sca-ci -c 'from importlib.util import find_spec; assert all(find_spec(p) is None for p in ("chromadb", "langchain_core", "langsmith", "PyPDF2", "router", "pip", "ensurepip")); import sqlite3; assert sqlite3.sqlite_version_info >= (3, 42, 0); import backend.public_app'
       - name: Run API and security regressions in the Linux image
         run: |
+          python -m pip install --target "$RUNNER_TEMP/sca-checks" --no-deps pytest==9.2.0 pluggy==1.7.0 iniconfig==2.3.1 pygments==2.21.0
           docker run --rm --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp --entrypoint sh \
+            -e HOME=/tmp -e PYTHONPATH=/tmp/checks:/opt/sca --entrypoint python \
             -v "$PWD/tests:/opt/sca/tests:ro" \
-            -v "$PWD/frontend/src:/opt/sca/frontend/src:ro" sca-ci -c \
-            'pip install --target /tmp/checks --no-deps pytest==9.2.0 pluggy==1.7.0 iniconfig==2.3.1 pygments==2.21.0 && PYTHONPATH=/tmp/checks:/opt/sca python -m pytest -q -p no:cacheprovider tests/test_public_deployment.py tests/test_auth.py tests/test_api_error_contract.py tests/test_request_body_limits.py tests/test_chat_protection.py'
+            -v "$PWD/frontend/src:/opt/sca/frontend/src:ro" \
+            -v "$RUNNER_TEMP/sca-checks:/tmp/checks:ro" sca-ci \
+            -m pytest -q -p no:cacheprovider tests/test_public_deployment.py tests/test_auth.py tests/test_api_error_contract.py tests/test_request_body_limits.py tests/test_chat_protection.py
       - name: Run isolated production smoke test
         run: |
           set -eu
           python -m pip install "fpdf2==2.9.0"
           python deploy/smoke_fixture.py "$RUNNER_TEMP/smoke-corpus"
-          docker run -d --name sca-ci -p 127.0.0.1:7860:7860 \
+          docker run -d --name sca-ci --cap-drop=ALL --security-opt no-new-privileges -p 127.0.0.1:7860:7860 \
             -e SCA_BUILD_PUBLIC_INDEX=1 \
             -v "$RUNNER_TEMP/smoke-corpus:/opt/sca/corpus:ro" sca-ci
           python deploy/smoke_public.py http://127.0.0.1:7860 123
+          docker exec sca-ci python -c 'import sqlite3; from backend.campus.index import index_path; db = sqlite3.connect(index_path().as_uri() + "?mode=ro", uri=True); assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)'
       - name: Container diagnostics
         if: failure()
         run: docker logs sca-ci || true
@@ -61,7 +64,7 @@ jobs:
           set -eu
           test -f deploy/corpus/approval.json
           docker build --platform linux/amd64 --target release -t sca-approved-release .
-          docker run -d --name sca-release -p 127.0.0.1:7860:7860 sca-approved-release
+          docker run -d --name sca-release --cap-drop=ALL --security-opt no-new-privileges -p 127.0.0.1:7860:7860 sca-approved-release
           curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:7860/api/ready
       - name: Trigger approved Render deploy
