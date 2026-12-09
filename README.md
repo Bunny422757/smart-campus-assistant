@@ -1,6 +1,6 @@
 # Smart Campus Assistant
 
-**Public demo:** Pending approval and deployment verification.
+[**Open the Live Demo**](https://bunny422757.github.io/smart-campus-assistant/) · Browser-only, with fictional documents and no sign-in.
 
 Smart Campus Assistant is an independent student project for exploring GRIET campus documents. It provides extractive answers with page-level citations and does not represent an official GRIET service.
 
@@ -59,6 +59,8 @@ The default installation supports the SQLite campus assistant. For the legacy Ch
 Run the full backend suite with the optional legacy requirements, pytest, and the authorized campus PDF and JSON fixtures in the paths expected by the tests. Keep campus benchmark fixtures and evaluation results local until cleared for publication. The [cleanup review](docs/repository-cleanup.md) records the validation runs and fixture requirements.
 
 ## Deploy
+
+The [browser-only deployment guide](docs/browser-demo.md) covers the synthetic GitHub Pages build and its browser tests.
 
 The [Render Free profile](docs/render-free-demo.md) describes the lightweight synthetic demo and its release gates.
 
