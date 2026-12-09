@@ -1,5 +1,7 @@
 # Production deployment
 
+Follow the [current readiness checklist](deployment-readiness.md) and [security exception review](security-exception-approval.md) before choosing a host or preparing a release corpus.
+
 ## Approval and release
 
 The public build expects a separate `deploy/corpus/data/` directory and `deploy/corpus/approval.json`. Copy only documents you have permission to redistribute, keeping the `syllabus/`, `regulations/`, or `placements/` paths. List each approved path relative to that directory and its SHA-256. Confirm both the contents and the redistribution rights before creating the manifest. The local knowledge inventory is a review aid. The approval file is a separate operator-controlled record.
@@ -35,10 +37,10 @@ Begin with **1 or 2 vCPUs and 2 GiB RAM**, one worker, a startup allowance of 18
 
 The local Linux Docker image measured 605 MB and ran as UID/GID 10001. The warmed process used 518 MiB after the smoke test. With the verified 27 MiB index mounted, startup took about 16 seconds. The Windows preview took about 77 seconds to verify and reconcile the 16-PDF snapshot and peaked at 583 MiB working set. A full index build can take longer. These measurements use the current local corpus with reranking disabled.
 
-- **Render.** The 1 CPU, 2 GB Standard service costs approximately **US$25/month** at list price. It fits this deployment profile and has a straightforward Git integration. Its free service has 512 MB and can sleep. [Render Docker hosting](https://render.com/hosting/docker)
+- **Render.** The 1 CPU, 2 GB Standard service costs approximately **US$25/month** at list price. It meets the memory budget. Verify the runtime controls before selecting the service. Its free service has 512 MB and can sleep. [Render Docker hosting](https://render.com/hosting/docker)
 - **Railway.** Hobby starts at a **US$5/month** minimum, and usage beyond the allowance is metered. An always-running service holding about 0.8 GiB and averaging 0.1 vCPU would be roughly **US$10/month** before network and storage costs at listed rates. The free service is limited to 0.5 GB RAM. [Railway pricing](https://railway.com/pricing)
 - **Hugging Face Docker Spaces.** CPU Basic runtime is listed with 2 vCPUs and 16 GB memory. A paid plan is required to create a compute-backed Space under the current policy. A public Space also publishes its repository. [Spaces overview](https://huggingface.co/docs/hub/spaces-overview)
-- **Google Cloud Run.** A request-billed service with zero minimum instances is the best low-traffic option when an approved billing project already exists. Set a maximum instance count, request concurrency, and billing alerts before enabling public access. Free allowances may cover a lightly used demo. Artifact Registry, egress, and any usage over allowances can still incur charges. [Cloud Run pricing](https://cloud.google.com/run/pricing)
+- **Google Cloud Run.** A request-billed service with zero minimum instances can suit low traffic when an approved billing project and equivalent runtime security controls are available. Set a maximum instance count, request concurrency, and billing alerts before enabling public access. Free allowances may cover a lightly used demo. Artifact Registry, egress, and any usage over allowances can still incur charges. [Cloud Run pricing](https://cloud.google.com/run/pricing)
 
 ## GitHub Actions
 

@@ -17,6 +17,9 @@ RUN --mount=type=secret,id=local_ca \
     fi; \
     apt-get "$@" update; \
     DEBIAN_FRONTEND=noninteractive apt-get "$@" -y --no-install-recommends upgrade; \
+    for package in libc6 libc-bin; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge 2.41-12+deb13u6; \
+    done; \
     rm -rf /var/lib/apt/lists/* /tmp/sca-trust.pem
 
 FROM python-base AS dependencies
