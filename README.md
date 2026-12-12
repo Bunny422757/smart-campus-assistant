@@ -22,6 +22,6 @@ Conversation history stays in your browser at the localhost address. The assista
 
 The localhost launcher serves the compiled React app and original FastAPI routes on one loopback origin. Retrieval uses the existing SQLite index, MiniLM, BM25, metadata, rank fusion, and extractive answering. Use `Setup.bat --no-launch` and `Launch.bat --no-browser` for automated tests.
 
-The Windows workflow exercises clean installation, startup, follow-up chat, PDF access, and request handling. Run `evaluate_campus.py` and `evaluate_retrieval.py` against your existing authorized campus evaluation fixtures and index for the full benchmark.
+The clean Windows runner installed the nine official PDFs and verified offline startup, follow-up chat, PDF access, and localhost request handling. Python and Node were provisioned by CI. The 243-case benchmark on the original local corpus matched the previous production evaluation for all non-timing fields. Run `evaluate_campus.py` and `evaluate_retrieval.py` against your authorized campus evaluation fixtures and index to reproduce it. [Windows installation check](https://github.com/Bunny422757/smart-campus-assistant/actions/runs/48971797213)
 
 The current public Git tree excludes campus PDFs. Older commits may still contain previously tracked documents. The Windows setup manifest publishes source URLs and hashes. Keep original PDFs, generated indexes, and personal chat data out of public releases.

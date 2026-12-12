@@ -1,6 +1,6 @@
 # Original campus documents on GitHub Pages
 
-The public Pages workflow builds the verified GR22 facts profile. The full-text profile remains available locally. Publishing original PDF copies, extracted prose or a searchable copy of the documents requires separate authorization.
+This document records the retired GitHub Pages release. The current [Windows installation](../README.md) searches full PDFs stored on each student's computer.
 
 ## Public facts profile
 
@@ -10,7 +10,7 @@ The official code-of-conduct URL returned a different file from the local copy. 
 
 The public index contains 696 evidence records, including 64 semester structures. The full 243-case benchmark was run on the public profile. All 37 cases whose labeled references were fully present returned the expected facts, status, and citations. Other cases include material omitted from the public scope and historical expectations for local rather than official URL citations. The three-engine local smoke test measured 8.2–12.3 seconds to the first curriculum answer and 0.3–0.9 seconds for its follow-up. The first answer did not need to fetch the model or dense vectors. The benchmark triggered one model load for semantic retrieval.
 
-Chromium, Firefox and mobile WebKit passed on GitHub Actions. First answers on the Actions runner took 2.4–4.2 seconds. The anonymous live Chromium check took 12.7 seconds for the first answer and 0.32 seconds for a follow-up. [Pages validation](https://github.com/Bunny422757/smart-campus-assistant/actions/runs/48372202243) · [Live website](https://bunny422757.github.io/smart-campus-assistant/)
+Chromium, Firefox and mobile WebKit passed on GitHub Actions. First answers on the Actions runner took 2.4–4.2 seconds. The anonymous live Chromium check took 12.7 seconds for the first answer and 0.32 seconds for a follow-up. [Historical Pages validation](https://github.com/Bunny422757/smart-campus-assistant/actions/runs/48372202243)
 
 ## Corpus reviewed
 

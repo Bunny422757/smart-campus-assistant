@@ -1,6 +1,6 @@
 # Browser-only synthetic demo
 
-[Open the live demo](https://bunny422757.github.io/smart-campus-assistant/)
+This document records the retired browser-only deployment. The Windows installation is described in the [README](../README.md).
 
 The GitHub Pages build reuses the existing chat interface and stores conversations in the browser. It serves three fictional PDFs and their excerpts. Queries, hybrid retrieval and extractive responses run in a local Web Worker. No credentials or API calls are needed. The standard frontend, FastAPI application and container security policy continue to use the existing production configuration.
 
