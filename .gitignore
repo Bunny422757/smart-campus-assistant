@@ -10,6 +10,7 @@ venv/
 env/
 sca/
 .venv/
+.sca-local/
 
 # ChromaDB / Vector DB
 vector_db_dir/

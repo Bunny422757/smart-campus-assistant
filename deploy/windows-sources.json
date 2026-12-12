@@ -1,0 +1,47 @@
+[
+  {
+    "path": "syllabus/GR22_civil-engineering.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/civil-engineering.pdf",
+    "sha256": "a5d8177e0793ae435b3c127d45cd022591cfba5590f578d259a74cef5ef5c728"
+  },
+  {
+    "path": "syllabus/GR22_cse-ai-and-ml.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/cse-ai-and-ml.pdf",
+    "sha256": "02f115a66596638de3d29de73e993aec03badd874315dfecccc2ec7748eb24d8"
+  },
+  {
+    "path": "syllabus/GR22_cse-ai.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/cse-ai.pdf",
+    "sha256": "fa79552599b05b1acc778ea99c260212c4cb6be1bbeb38d3e028df08a982dd42"
+  },
+  {
+    "path": "syllabus/GR22_cse-data-science.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/cse-data-science.pdf",
+    "sha256": "4668c87790eab6abc152d5254a30b464756f77bcc02b3a285eea2608f38bfee2"
+  },
+  {
+    "path": "syllabus/GR22_cse.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/cse.pdf",
+    "sha256": "38020db4998df672f48ae39800b553470bdd30222532f4a8550cb8d10037cbd0"
+  },
+  {
+    "path": "syllabus/GR22_ece.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/ece.pdf",
+    "sha256": "55dd0eeacb80f0f3e98879051aa7b982fb83cab5d3280f67533301d523cc04b2"
+  },
+  {
+    "path": "syllabus/GR22_eee.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/eee.pdf",
+    "sha256": "7fabd897b001e45e84c6fea6fd8eb1178a07742b6109ae41d7c23b827fa45c1b"
+  },
+  {
+    "path": "syllabus/GR22_mechanical-engineering.pdf",
+    "url": "https://griet.ac.in/syllabus/ug/gr22/mechanical-engineering.pdf",
+    "sha256": "16f291bf3d4f4bf14137cb0b42a6e5fa2680dca269403785e5e1689fc0aac009"
+  },
+  {
+    "path": "regulations/Code of conduct for Students.pdf",
+    "url": "https://griet.ac.in/code-of-conduct-students.pdf",
+    "sha256": "8e65962b7cec5fb6c2f44786f66ea5558a169f06a560b1cdd771c39e7a34d934"
+  }
+]

@@ -8,9 +8,12 @@ import path from "path";
 export default defineConfig(({ mode }) => {
   const campus = mode === "pages-campus";
   const pages = mode === "pages" || campus;
+  const local = mode === "desktop";
   const publicDir = campus ? "campus-pages-public" : "pages-public";
   return {
     base: pages ? "/smart-campus-assistant/" : "/",
+    ...(local && { define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api"),
+                            "import.meta.env.VITE_SYNTHETIC_DEMO": JSON.stringify("0") } }),
     ...(pages && {
       publicDir,
       build: { outDir: campus ? "dist-pages-campus" : "dist-pages" },
@@ -21,9 +24,11 @@ export default defineConfig(({ mode }) => {
         "import.meta.env.SCA_PAGES_LOCAL_REVIEW": JSON.stringify(campus && process.env.SCA_PAGES_LOCAL_REVIEW === "1" ? "1" : "0"),
       },
     }),
-    plugins: [react(), tailwindcss(), pages && {
-      name: "pages-local-assets",
+    plugins: [react(), tailwindcss(), (pages || local) && {
+      name: "offline-font-fallback",
       transformIndexHtml: (html: string) => html.replace(/<link\b[^>]*https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g, ""),
+    }, pages && {
+      name: "pages-local-assets",
       generateBundle() {
         const notice = [
           "MiniLM model and vocabulary: sentence-transformers/all-MiniLM-L6-v2, Apache-2.0.",

@@ -17,6 +17,7 @@
 **/.pytest_cache
 **/.npm-cache
 **/.venv
+**/.sca-local
 **/venv
 **/*.db
 **/*.sqlite3

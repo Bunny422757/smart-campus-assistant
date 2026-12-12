@@ -49,29 +49,3 @@ jobs:
       - name: Container diagnostics
         if: failure()
         run: docker logs sca-ci || true
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ENABLE_PUBLIC_DEPLOY == '1'
-    needs: validate
-    runs-on: ubuntu-latest
-    environment: production
-    concurrency:
-      group: sca-production
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-      - name: Validate the approved release image before triggering deployment
-        run: |
-          set -eu
-          test -f deploy/corpus/approval.json
-          docker build --platform linux/amd64 --target release -t sca-approved-release .
-          docker run -d --name sca-release --cap-drop=ALL --security-opt no-new-privileges -p 127.0.0.1:7860:7860 sca-approved-release
-          curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
-            http://127.0.0.1:7860/api/ready
-      - name: Trigger approved Render deploy
-        env:
-          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          set -eu
-          test -n "$DEPLOY_HOOK"
-          curl --fail --silent --show-error --max-time 30 --request POST \
-            --get --data-urlencode "ref=$GITHUB_SHA" "$DEPLOY_HOOK" --output /dev/null

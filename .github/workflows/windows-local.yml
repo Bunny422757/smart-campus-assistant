@@ -1,0 +1,35 @@
+name: Windows local installation
+on:
+  push:
+    branches: [main]
+    paths:
+      - Setup.bat
+      - Launch.bat
+      - backend/**
+      - frontend/**
+      - requirements*.txt
+      - deploy/setup_windows.py
+      - deploy/windows-sources.json
+      - deploy/check_windows_install.py
+      - .github/workflows/windows-local.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clean-install:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install from a clean checkout
+        shell: cmd
+        run: Setup.bat --no-launch
+      - name: Check offline indexing, localhost chat, follow-up and PDF
+        shell: pwsh
+        run: .venv/Scripts/python.exe -m deploy.check_windows_install
